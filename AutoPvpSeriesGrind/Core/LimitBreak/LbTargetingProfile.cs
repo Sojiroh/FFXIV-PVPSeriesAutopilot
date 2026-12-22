@@ -22,9 +22,12 @@ internal readonly record struct LbTargetingProfile(
     float EffectRange,
     LbCastShape Shape,
     bool TargetArea,
-    bool RequiresEnemyTarget)
+    bool RequiresEnemyTarget,
+    float CastSeconds,
+    float HalfWidthYalms)
 {
     private const float UnknownAoeFallbackYalms = 5f;
+    private const float CastUnitsPerSecond = 10f;
 
     public static LbTargetingProfile None => default;
 
@@ -35,7 +38,7 @@ internal readonly record struct LbTargetingProfile(
 
     public float AoeRadius => EffectRange > 0f ? EffectRange : UnknownAoeFallbackYalms;
 
-    public float CastRange(float scanRangeYalms) => Range > 0f ? MathF.Min(Range, scanRangeYalms) : scanRangeYalms;
+    public float CastRange(float scanRangeYalms) => Range > 0f ? Range : scanRangeYalms;
 
     public static LbTargetingProfile FromAction(uint actionId)
     {
@@ -49,7 +52,8 @@ internal readonly record struct LbTargetingProfile(
         // Southern Cross lands on a party member as readily as on an enemy, so only an action that cannot be cast on
         // yourself needs an enemy to aim at.
         var requiresEnemyTarget = row.CanTargetHostile && !row.CanTargetSelf;
-        return new LbTargetingProfile(actionId, range, row.EffectRange, shape, row.TargetArea, requiresEnemyTarget);
+        return new LbTargetingProfile(actionId, range, row.EffectRange, shape, row.TargetArea, requiresEnemyTarget,
+            row.Cast100ms / CastUnitsPerSecond, row.XAxisModifier / 2f);
     }
 
     // Cast type 2 is a circle around whatever the action is cast on: the caster when it has no range (Contradance),

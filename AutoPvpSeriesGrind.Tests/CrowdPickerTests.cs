@@ -19,9 +19,9 @@ public sealed class CrowdPickerTests
         return group;
     }
 
-    private static PvpSnapshot Snapshot(PvpActor[] allies) => new()
+    private static PvpSnapshot Snapshot(PvpActor[] allies, float selfX = 0) => new()
     {
-        Self = Vector3.Zero, SelfRotation = 0, SelfId = 100, SelfHp = 1, SelfRole = PvpRole.Melee,
+        Self = new Vector3(selfX, 0, 0), SelfRotation = 0, SelfId = 100, SelfHp = 1, SelfRole = PvpRole.Melee,
         Objective = null, CurrentTarget = null, Enemies = [], Allies = allies,
         EnemyCentroid = null, FocusCount = 0, Hazards = [], Structures = [],
     };
@@ -70,6 +70,17 @@ public sealed class CrowdPickerTests
         var picked = picker.Pick(Snapshot([.. Group(1, 20, 7), .. Group(20, 300, 8)]), null, 10_000);
 
         Assert.Equal(7, picked?.Size);
+    }
+
+    [Fact]
+    public void AlliesAtBaseAreRejoinedWhenNobodyIsLeftInTheField()
+    {
+        var picker = new CrowdPicker();
+        picker.MarkBase(Vector3.Zero);
+
+        var picked = picker.Pick(Snapshot(Group(1, 5, 3), selfX: 150), null, 10_000);
+
+        Assert.Equal(3, picked?.Size);
     }
 
     [Fact]

@@ -78,7 +78,7 @@ internal sealed class CrowdPicker
 
             var field = PvpSnapshot.Clusters(awayFromBase);
             var leftBase = Vector3.Distance(snapshot.Self, basePosition) > BaseRadiusYalms;
-            if (leftBase || PvpSnapshot.Largest(field, snapshot.Self) is { Size: >= MinFieldGroupSize })
+            if ((leftBase && field.Count > 0) || PvpSnapshot.Largest(field, snapshot.Self) is { Size: >= MinFieldGroupSize })
             {
                 preferred = Best(field, snapshot.Self);
                 return field;

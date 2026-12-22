@@ -24,7 +24,7 @@ internal sealed class MovementExecutor
 
     private const int StuckStrikesBeforeGivingUp = 3;
     private const float BackOffStopRange = 0.5f;
-    private const float BackOffReachedYalms = BackOffStopRange + SameDestinationDriftThreshold;
+    private const float BackOffReachedYalms = 1f;
     private const int BackOffTimeoutMs = 5000;
     private const float BackOffSnapExtentXZ = 2f;
     private const float BackOffSnapExtentY = 3f;
@@ -49,6 +49,8 @@ internal sealed class MovementExecutor
 
     private static NavIpc Nav => NavIpc.Instance;
 
+    private static readonly Func<Vector3, Vector3, bool> Walkable = LedgeShortcut.IsWalkable;
+
     public bool IsPathing => Nav.IsFollowingPath() || HasLivePendingPath;
 
     private readonly StuckDetector stuck = new();
@@ -64,7 +66,8 @@ internal sealed class MovementExecutor
     private Persona persona = Persona.Neutral;
     private IReadOnlyList<PvpStructure> obstacles = [];
 
-    private Vector3 lastMoveDestination;
+    private Vector3? lastMoveDestination;
+    private Vector3 followedEnd;
     private long lastMoveAtMs;
     private long destinationCommittedAtMs;
     private int backOffSide = 1;
@@ -76,9 +79,11 @@ internal sealed class MovementExecutor
     private Task<List<Vector3>>? pendingTail;
     private NavigationRequest? pendingRequest;
     private Vector3? pendingVia;
+    private Vector3 pendingRequested;
     private Vector3 pendingDestination;
     private Vector3 pendingTarget;
     private float pendingStopRange;
+    private bool pendingPursue;
     private long pendingSinceMs;
     private bool pendingDiscarded;
     private long navmeshWaitStartedAtMs;
@@ -110,7 +115,7 @@ internal sealed class MovementExecutor
         route.Reset();
         jumps.Reset();
         obstacles = [];
-        lastMoveDestination = default;
+        lastMoveDestination = null;
         lastMoveAtMs = 0;
         destinationCommittedAtMs = 0;
         lastPosture = null;
@@ -118,6 +123,13 @@ internal sealed class MovementExecutor
         pendingTail = null;
         pendingDiscarded = false;
         navmeshWaitStartedAtMs = 0;
+    }
+
+    // A respawned player starts elsewhere, so old snags must not steer it away from the objective.
+    public void OnDeath()
+    {
+        unreachable.Clear();
+        snags.Reset();
     }
 
     public bool UpdatePosture(Posture posture)
@@ -164,7 +176,7 @@ internal sealed class MovementExecutor
 
         if (ownsMovement) Nav.Stop();
         ownsMovement = false;
-        lastMoveDestination = default;
+        lastMoveDestination = null;
         destinationCommittedAtMs = 0;
     }
 
@@ -175,7 +187,7 @@ internal sealed class MovementExecutor
             return;
         }
 
-        if (HasLivePendingPath && Vector3.Distance(pendingDestination, plan.Destination) > 12f)
+        if (HasLivePendingPath && Vector3.Distance(pendingRequested, plan.Destination) > 12f)
         {
             DiscardPendingPath();
             lastMoveAtMs = 0;
@@ -199,7 +211,8 @@ internal sealed class MovementExecutor
 
             case MoveKind.Engage:
             case MoveKind.Retreat:
-                MoveTowards(plan.Destination, plan.Fallback, plan.StopRange, plan.Pursue);
+                MoveTowards(plan.Destination, plan.Fallback, plan.StopRange, plan.Pursue,
+                    allowDetour: plan.Kind != MoveKind.Retreat);
                 break;
         }
     }
@@ -210,7 +223,7 @@ internal sealed class MovementExecutor
         MoveTowards(destination, fallback, stopRange, pursue);
     }
 
-    private void MoveTowards(Vector3 destination, Vector3 fallback, float stopRange, bool pursue)
+    private void MoveTowards(Vector3 destination, Vector3 fallback, float stopRange, bool pursue, bool allowDetour = true)
     {
         if (!VectorMath.IsFinite(destination) || !VectorMath.IsFinite(fallback) || !float.IsFinite(stopRange))
         {
@@ -223,6 +236,7 @@ internal sealed class MovementExecutor
         }
 
         var now = Environment.TickCount64;
+        var requested = destination;
         if (unreachable.TryRecall(destination, now, out var approach))
         {
             if (DistanceToSelf(approach) <= stopRange + ApproachArrivalYalms)
@@ -245,14 +259,16 @@ internal sealed class MovementExecutor
         }
 
         var target = ResolveTarget(destination, fallback, rememberOffLevel: !pursue, now);
-        if (!RequestRoute(self, target, now))
+        if (!RequestRoute(self, target, allowDetour, now))
         {
             return;
         }
 
+        pendingRequested = requested;
         pendingDestination = destination;
         pendingTarget = target;
         pendingStopRange = stopRange;
+        pendingPursue = pursue;
         pendingSinceMs = now;
         pendingDiscarded = false;
 
@@ -276,14 +292,22 @@ internal sealed class MovementExecutor
         return snapped;
     }
 
-    private bool RequestRoute(Vector3 self, Vector3 target, long now)
+    private bool RequestRoute(Vector3 self, Vector3 target, bool allowDetour, long now)
     {
         ClearPending();
         pendingRequest = new NavigationRequest();
-        var via = route.Via(self, target, in persona, snapRoute, out var newTrip);
-        if (newTrip)
+        Vector3? via = null;
+        if (!allowDetour)
         {
-            jumps.PlanHop(VectorMath.HorizontalDistance(self, target), persona.HopChance, now);
+            route.Abandon();
+        }
+        else
+        {
+            via = route.Via(self, target, in persona, snapRoute, out var newTrip);
+            if (newTrip)
+            {
+                jumps.PlanHop(VectorMath.HorizontalDistance(self, target), persona.HopChance, now);
+            }
         }
 
         if (via is { } viaPoint)
@@ -323,7 +347,7 @@ internal sealed class MovementExecutor
             MoveTowards(destination, fallback, stopRange, pursue: false);
             return;
         }
-        if (Vector3.Distance(lastMoveDestination, destination) > holdRadius)
+        if (lastMoveDestination is { } last && Vector3.Distance(last, destination) > holdRadius)
         {
             Stop();
         }
@@ -338,16 +362,26 @@ internal sealed class MovementExecutor
         }
 
         var now = Environment.TickCount64;
-        jumps.Tick(self, Nav.IsFollowingPath(), VectorMath.HorizontalDistance(self, lastMoveDestination), now);
-        if (jumps.ShortcutStalled)
+        var remaining = lastMoveDestination is { } destination ? VectorMath.HorizontalDistance(self, destination) : 0f;
+        jumps.Tick(self, Nav.IsFollowingPath(), remaining, now);
+        if (!jumps.ShortcutStalled)
         {
-            AbandonShortcut(now);
+            return;
         }
+        if (IsHeldInPlace())
+        {
+            jumps.ForgiveStall(now);
+            return;
+        }
+        AbandonShortcut(self, now);
     }
 
-    private void AbandonShortcut(long now)
+    private static bool IsHeldInPlace()
+        => MatchState.HasStatus(PvpStatuses.Stun) || MatchState.HasStatus(PvpStatuses.Bind) || MatchState.HasStatus(PvpStatuses.DeepFreeze);
+
+    private void AbandonShortcut(Vector3 self, long now)
     {
-        failedShortcuts.Remember(jumps.ShortcutEnd, jumps.ShortcutEnd, now);
+        failedShortcuts.Remember(self, self, now);
         RunLog.Debug($"ledge shortcut to {jumps.ShortcutEnd:F0} is blocked -> back to the mesh route");
         Stop();
         lastMoveAtMs = 0;
@@ -366,7 +400,7 @@ internal sealed class MovementExecutor
             if (ageMs > PathfindTimeoutMs)
             {
                 RunLog.Debug($"pathfind to {pendingDestination:F0} still running after {ageMs}ms, giving up on it");
-                ClearPending();
+                HaltPathing();
             }
             return;
         }
@@ -381,25 +415,33 @@ internal sealed class MovementExecutor
         if (!head.IsCompletedSuccessfully || tail is { IsCompletedSuccessfully: false })
         {
             RunLog.Debug($"pathfind to {pendingDestination:F0} failed: {(head.Exception ?? tail?.Exception)?.GetBaseException().Message}");
+            HaltPathing();
             return;
         }
         if (MatchState.PlayerPosition() is not { } self || Assemble(self, head.Result, tail?.Result) is not { } waypoints)
         {
+            HaltPathing();
             return;
         }
 
-        Shape(self, waypoints);
-        PathTrim.ShortenTail(waypoints, pendingStopRange);
+        // A partial path already stops short of the destination; trimming it would stop another stop range short.
+        if (!Shape(waypoints))
+        {
+            PathTrim.ShortenTail(waypoints, pendingStopRange);
+        }
         PathTrim.DropPassed(waypoints, self, ageMs / 1000f * MaxTravelYalmsPerSecond + PassedWaypointSlackYalms);
         if (waypoints.Count == 0)
         {
+            HaltPathing();
             return;
         }
 
+        jumps.ClearShortcut();
         if (persona.JumpsLedges && !Svc.Condition[ConditionFlag.Mounted])
         {
-            jumps.TryShortcut(self, waypoints, shortcutRejected, Environment.TickCount64);
+            jumps.TryShortcut(self, waypoints, obstacles, shortcutRejected, Environment.TickCount64);
         }
+        followedEnd = waypoints[^1];
         Nav.FollowWaypoints(waypoints);
         ownsMovement = true;
     }
@@ -416,7 +458,8 @@ internal sealed class MovementExecutor
             return head;
         }
 
-        if (Vector3.Distance(head[^1], via) > ViaJoinSlackYalms || tail.Count == 0)
+        // The last point is the requested one whether the mesh reaches it or not; the one before is where the mesh ends.
+        if (Vector3.Distance(head[Math.Max(head.Count - 2, 0)], via) > ViaJoinSlackYalms || tail.Count == 0)
         {
             RunLog.Debug($"detour point {via:F0} is out of reach -> taking the direct route");
             route.Abandon();
@@ -435,17 +478,24 @@ internal sealed class MovementExecutor
         return head;
     }
 
-    private void Shape(Vector3 self, List<Vector3> waypoints)
+    private bool Shape(List<Vector3> waypoints)
     {
-        var end = waypoints[^1];
-        if (Vector3.Distance(end, pendingTarget) > PartialPathSlackYalms)
+        var partial = PathTrim.TryDropOffMeshTail(waypoints, PartialPathSlackYalms);
+        if (partial)
         {
-            unreachable.Remember(pendingDestination, end, Environment.TickCount64);
+            var end = waypoints[^1];
+            if (!pendingPursue)
+            {
+                unreachable.Remember(pendingRequested, end, Environment.TickCount64);
+                // The next tick recalls the mesh end; it must match, or a re-path trims a stop range off it.
+                lastMoveDestination = end;
+            }
             RunLog.Debug($"no full path to {pendingDestination:F0} (ends {Vector3.Distance(end, pendingTarget):F1}y short) -> going as close as the mesh allows");
         }
 
-        RouteShaper.SkirtStructures(waypoints, obstacles, snapRoute);
-        RouteShaper.RoundCorners(waypoints, persona.CornerRounding, snapCorner);
+        RouteShaper.SkirtStructures(waypoints, obstacles, snapRoute, Walkable);
+        RouteShaper.RoundCorners(waypoints, persona.CornerRounding, snapCorner, Walkable);
+        return partial;
     }
 
     private void ClearPending()
@@ -495,16 +545,23 @@ internal sealed class MovementExecutor
         {
             return false;
         }
-        if (!stuck.IsStuck(self, Nav.IsFollowingPath()))
+        // A dash or knockback can leave the old path far behind while the player is still where the plan wants it.
+        var cutShort = PathCutShort(self)
+                       && Vector3.Distance(self, plan.Destination) > plan.StopRange + SameDestinationDriftThreshold;
+        if (!stuck.IsStuck(self, Nav.IsFollowingPath() || cutShort))
         {
             return false;
         }
 
         var now = Environment.TickCount64;
         stuck.Reset();
+        if (IsHeldInPlace())
+        {
+            return false;
+        }
         if (jumps.ShortcutActive)
         {
-            AbandonShortcut(now);
+            AbandonShortcut(self, now);
             return true;
         }
 
@@ -535,6 +592,13 @@ internal sealed class MovementExecutor
         MoveTowards(backOffPoint, backOffPoint, BackOffStopRange, pursue: false);
         return true;
     }
+
+    // vnavmesh can stop a stuck path itself, which must not hide the snag from us.
+    private bool PathCutShort(Vector3 self)
+        => ownsMovement
+           && VectorMath.HorizontalDistance(self, followedEnd) > ApproachArrivalYalms
+           && lastMoveDestination is { } destination
+           && Vector3.Distance(self, destination) > pendingStopRange + SameDestinationDriftThreshold;
 
     // A fresh path from the same spot runs into the same snag, so step away from it before following the plan again.
     private bool TryContinueBackOff(in MovePlan plan)
@@ -592,7 +656,7 @@ internal sealed class MovementExecutor
 
     private bool ShouldSkipRepath(Vector3 destination, float stopRange, float driftThreshold, float stopSlack)
     {
-        if (Vector3.Distance(destination, lastMoveDestination) >= driftThreshold)
+        if (lastMoveDestination is not { } last || Vector3.Distance(destination, last) >= driftThreshold)
         {
             return false;
         }

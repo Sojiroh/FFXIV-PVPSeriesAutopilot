@@ -444,6 +444,20 @@
     "r21400": {
       "1": "Eliminado el bloqueo por Rotation Solver Reborn: el aviso desaparece y el grind ya no se niega a empezar ni se detiene mientras RSR está activado",
       "2": "Se añadió Rotation Solver Reborn como opción de rotación en los ajustes de combate: RSR pulsa tus habilidades con su propia rotación JcJ mientras el plugin sigue haciendo cola, moviéndose y eligiendo objetivos, y la rotación integrada toma el relevo siempre que RSR no esté en marcha"
+    },
+    "r21500": {
+      "1": "Corregido: el personaje se quedaba quieto hasta 30 segundos tras atascarse tres veces, y se pasaba de largo de su objetivo porque una ruta antigua seguía activa cuando fallaba una nueva",
+      "2": "Corregido: los atajos por salientes terminaban antes del último salto, lo que dejaba al personaje empujando contra el saliente; un salto rechazado por el juego ahora se vuelve a intentar",
+      "3": "Mejorada la búsqueda de rutas: la retirada toma el camino directo, los desvíos y las esquinas redondeadas se comprueban contra las paredes, y estar aturdido o inmovilizado ya no cuenta como atasco",
+      "4": "Corregida la selección de objetivo: ya no se elige a un enemigo con Guardia mientras haya otro disponible, en Crystalline Conflict ya no se ignora a un atacante que tienes al lado, los jobs cuerpo a cuerpo prefieren un enemigo a su alcance antes que un sanador lejano, y se descartan los enemigos tras una pared",
+      "5": "Corregido: el ajuste Selección de objetivo no hacía nada en Frontline ni en Rival Wings",
+      "6": "Mejorada la rotación integrada: las habilidades con reutilización ya no se dejan de lado en favor del relleno, las habilidades para acortar distancia se usan al perseguir, los dashes de escape van hacia donde te retiras, y una retirada en Crystalline Conflict ya no ataca, así que Sprint se mantiene activo",
+      "7": "Corregido: un Elixir interrumpido no se volvía a intentar, y Guardia se usaba con pocos PV sin ningún enemigo cerca",
+      "8": "Corregidas las rotaciones de los jobs: Wildfire del maquinista detonaba al instante, Prefulgence y Vice of Thorns del mago rojo nunca se usaban, también fallaban Inner Chaos y Chaotic Cyclone del guerrero, el mago negro nunca llegaba a su fase de fuego, y lo mismo ocurría con las habilidades posteriores al Límite del guerrero, el caballero oscuro y el invocador",
+      "9": "Corregido: saltos como Primal Rend, Onslaught y Plunge se lanzaban contra el enemigo durante una retirada o sacaban al personaje del cristal",
+      "10": "Mejorado el Límite: ya no se lanza sobre NPC, las habilidades posteriores ya no se gastan en cuanto aparecen, un objetivo tras una pared cede el turno al siguiente, Guardia se valora según el job y se aprovecha todo el alcance de cada Límite",
+      "11": "Mejorado Crystalline Conflict: el personaje espera al equipo en lugar de entrar y salir de una pelea que está perdiendo, se queda en el cristal mientras los enemigos mantienen la distancia, mantiene una posición estable a su alcance con los jobs a distancia y sigue disputando en la prórroga",
+      "12": "Mejorado Frontline: los ataques que te siguen ya no rompen la formación, el personaje sigue montado mientras el equipo continúa avanzando y ya no vuelve a cruzar un efecto de área del que acaba de salir"
     }
   },
   "about": {

@@ -2,6 +2,8 @@ namespace AutoPvpSeriesGrind.Core.Combat;
 
 public sealed class CustomStrategyProfile
 {
+    private const float MinReengageMargin = 0.05f;
+
     public int DisengageHpPercent { get; set; } = ModerateStrategyBaseline.DisengageHpPercent;
     public int ReengageHpPercent { get; set; } = ModerateStrategyBaseline.ReengageHpPercent;
     public int PanicHpPercent { get; set; } = ModerateStrategyBaseline.PanicHpPercent;
@@ -29,7 +31,9 @@ public sealed class CustomStrategyProfile
 
     internal StrategyProfile ToProfile() => new(
         DisengageHp: Pct(DisengageHpPercent),
-        ReengageHp: Pct(ReengageHpPercent),
+        // The sliders are independent; rejoining below a retreat threshold would flip between the two forever.
+        ReengageHp: MathF.Min(1f, MathF.Max(Pct(ReengageHpPercent),
+            MathF.Max(Pct(DisengageHpPercent), Pct(PanicHpPercent)) + MinReengageMargin)),
         PanicHp: Pct(PanicHpPercent),
         FocusRetreatCount: Math.Max(1, FocusRetreatCount),
         FocusRepositionCount: Math.Max(1, FocusRepositionCount),

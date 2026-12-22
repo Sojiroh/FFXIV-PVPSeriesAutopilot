@@ -444,6 +444,20 @@
     "r21400": {
       "1": "Rotation Solver Reborn engeli kaldırıldı: uyarı artık yok ve RSR etkinken grind başlamayı reddetmiyor ya da durmuyor",
       "2": "Rotation Solver Reborn, savaş ayarlarına rotasyon seçeneği olarak eklendi: eklenti kuyruğa girmeye, hareket etmeye ve hedef seçmeye devam ederken RSR yeteneklerini kendi PvP rotasyonuyla basar; RSR çalışmadığında yerleşik rotasyon devreye girer"
+    },
+    "r21500": {
+      "1": "Düzeltildi: Karakter üç kez takıldıktan sonra 30 saniyeye kadar hareketsiz bekliyordu ve yeni rota bulunamayınca eski rota devam ettiği için hedefini geçip gidiyordu",
+      "2": "Düzeltildi: Kaya kestirmeleri son zıplamadan önce bitiyor ve karakter kayalığa dayanıp kalıyordu; oyunun reddettiği bir zıplama artık yeniden deneniyor",
+      "3": "İyileştirildi: Yol bulma; geri çekilme doğrudan rotayı izliyor, dolambaçlı yollar ve yuvarlatılmış köşeler duvarlara karşı denetleniyor, sersemlemiş veya bağlanmış olmak artık takılma sayılmıyor",
+      "4": "Düzeltildi: Hedefleme; başka hedef varken Guard'ı açık bir düşman artık seçilmiyor, Crystalline Conflict'te yanındaki saldırgan artık göz ardı edilmiyor, yakın dövüş işleri uzaktaki bir healer yerine erişebildiği düşmanı tercih ediyor ve duvar arkasındaki düşmanlar atlanıyor",
+      "5": "Düzeltildi: Hedefleme ayarı Frontline ve Rival Wings'te hiçbir işe yaramıyordu",
+      "6": "İyileştirildi: Yerleşik rotasyon; bekleme süresi olan yetenekler artık dolgu yetenekleri uğruna atlanmıyor, kovalarken mesafe kapatan yetenekler kullanılıyor, kaçış atılmaları geri çekildiğin yöne gidiyor ve Crystalline Conflict'te geri çekilirken artık saldırılmadığı için Sprint açık kalıyor",
+      "7": "Düzeltildi: Yarıda kesilen Elixir yeniden denenmiyordu ve yakında düşman yokken can düşük olduğunda Guard kullanılıyordu",
+      "8": "Düzeltildi: İş rotasyonları; Machinist'in Wildfire'ı hemen patlıyordu, Red Mage'in Prefulgence ve Vice of Thorns yetenekleri hiç kullanılmıyordu, Warrior'ın Inner Chaos ve Chaotic Cyclone yeteneklerinde sorun vardı, Black Mage ateş evresine hiç ulaşamıyordu ve Warrior, Dark Knight ile Summoner'ın Limit Break devam yeteneklerinde de sorun vardı",
+      "9": "Düzeltildi: Primal Rend, Onslaught ve Plunge gibi atlayışlar geri çekilirken karakteri düşmana doğru veya kristalin üstünden dışarı atlatıyordu",
+      "10": "İyileştirildi: Limit Break; artık NPC'lere gitmiyor, devam yetenekleri belirir belirmez harcanmıyor, duvar arkasındaki hedef yerini sıradakine bırakıyor, Guard her işe göre ayrı değerlendiriliyor ve her Limit Break'in tam menzili kullanılıyor",
+      "11": "İyileştirildi: Crystalline Conflict; karakter kaybedilen bir kavgaya girip çıkmak yerine takımı bekliyor, düşmanlar uzak durduğu sürece kristalin üstünde kalıyor, menzilli işlerde menzil içinde sabit bir yer tutuyor ve uzatmalarda mücadeleye devam ediyor",
+      "12": "İyileştirildi: Frontline; seni takip eden saldırılar artık formasyonu bozmuyor, takım ilerlerken karakter binekte kalıyor ve az önce çıktığı bir zemin etkisinin içinden artık geri yürümüyor"
     }
   },
   "about": {

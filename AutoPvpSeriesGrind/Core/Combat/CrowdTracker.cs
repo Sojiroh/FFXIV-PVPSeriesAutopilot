@@ -9,8 +9,10 @@ internal sealed class CrowdTracker
     private const float MaxSpeedYalmsPerSecond = 12f;
     private const float StartMovingSpeed = 2.5f;
     private const float StopMovingSpeed = 1.5f;
+    private const float CentroidJitterYalms = 2f;
 
     private Vector3? smoothed;
+    private Vector3 sampled;
     private Vector3 velocity;
     private long sampledAtMs;
 
@@ -23,11 +25,6 @@ internal sealed class CrowdTracker
     public void Reset()
     {
         smoothed = null;
-        Stall();
-    }
-
-    public void Stall()
-    {
         velocity = Vector3.Zero;
         sampledAtMs = 0;
         Moving = false;
@@ -36,9 +33,10 @@ internal sealed class CrowdTracker
     public void Update(Vector3 centroid)
     {
         var now = Environment.TickCount64;
-        if (smoothed is not { } previous || sampledAtMs == 0 || Vector3.Distance(previous, centroid) > JumpYalms)
+        if (smoothed is not { } previous || Vector3.Distance(previous, centroid) > JumpYalms)
         {
             smoothed = centroid;
+            sampled = centroid;
             velocity = Vector3.Zero;
             sampledAtMs = now;
             Moving = false;
@@ -52,6 +50,13 @@ internal sealed class CrowdTracker
         }
 
         sampledAtMs = now;
+        // The densest point passing to another member is faster than anyone runs: follow it without reading it as travel.
+        var shift = centroid - sampled;
+        sampled = centroid;
+        if (shift.Length() > MaxSpeedYalmsPerSecond * seconds + CentroidJitterYalms)
+        {
+            previous += shift;
+        }
         var blend = 1f - MathF.Exp(-seconds / SmoothingSeconds);
         var next = Vector3.Lerp(previous, centroid, blend);
         var stepVelocity = (next - previous) / seconds;

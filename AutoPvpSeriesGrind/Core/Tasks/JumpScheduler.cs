@@ -1,3 +1,4 @@
+using AutoPvpSeriesGrind.Core.Combat;
 using AutoPvpSeriesGrind.Core.Game;
 using AutoPvpSeriesGrind.Core.Humanize;
 using AutoPvpSeriesGrind.Core.Util;
@@ -44,10 +45,17 @@ internal sealed class JumpScheduler
         nextEdge = 0;
     }
 
-    public bool TryShortcut(Vector3 self, List<Vector3> waypoints, Func<Vector3, bool> rejected, long nowMs)
+    public void ForgiveStall(long nowMs)
+    {
+        ShortcutStalled = false;
+        progressedAtMs = nowMs;
+    }
+
+    public bool TryShortcut(Vector3 self, List<Vector3> waypoints, IReadOnlyList<PvpStructure> obstacles,
+        Func<Vector3, bool> rejected, long nowMs)
     {
         ClearShortcut();
-        if (!LedgeShortcut.TryPlan(self, waypoints, rejected, edges, out edgeCount, out var skipCount))
+        if (!LedgeShortcut.TryPlan(self, waypoints, obstacles, rejected, edges, out edgeCount, out var skipCount))
         {
             return false;
         }
@@ -92,7 +100,7 @@ internal sealed class JumpScheduler
     private void TickShortcut(Vector3 self, long nowMs)
     {
         var selfToEnd = VectorMath.HorizontalDistance(self, ShortcutEnd);
-        if (selfToEnd <= ShortcutDoneYalms)
+        if (selfToEnd <= ShortcutDoneYalms && nextEdge >= edgeCount)
         {
             ClearShortcut();
             return;

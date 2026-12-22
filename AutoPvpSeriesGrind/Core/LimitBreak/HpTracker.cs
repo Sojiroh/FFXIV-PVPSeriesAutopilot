@@ -1,5 +1,3 @@
-using Dalamud.Game.ClientState.Objects.Types;
-
 namespace AutoPvpSeriesGrind.Core.LimitBreak;
 
 // Watches each enemy's HP over a short window, so a target losing HP fast enough to die before the limit break
@@ -13,28 +11,39 @@ internal sealed class HpTracker
 
     private readonly Dictionary<ulong, Window> windows = [];
     private readonly List<ulong> staleIds = [];
-    private long lastPruneAtMs = Environment.TickCount64;
+    private long lastPruneAtMs;
 
-    private readonly record struct Window(uint OldHp, long OldAtMs, uint NewHp, long NewAtMs);
+    // The middle sample becomes the old one once the next is due, so the measured span slides between half a window
+    // and a full one instead of restarting from nothing.
+    private readonly record struct Window(uint OldHp, long OldAtMs, uint MidHp, long MidAtMs, uint NewHp, long NewAtMs);
 
-    public void Sample(IBattleChara target)
+    public void Sample(ulong entityId, uint hp, long nowMs)
     {
-        var now = Environment.TickCount64;
-        var hp = target.CurrentHp;
-        windows[target.EntityId] = windows.TryGetValue(target.EntityId, out var window) && now - window.OldAtMs <= WindowMs
-            ? window with { NewHp = hp, NewAtMs = now }
-            : new Window(hp, now, hp, now);
-
-        if (now - lastPruneAtMs > PruneStaleAfterMs)
+        if (!windows.TryGetValue(entityId, out var window) || nowMs - window.NewAtMs > WindowMs)
         {
-            Prune(now);
-            lastPruneAtMs = now;
+            window = new Window(hp, nowMs, hp, nowMs, hp, nowMs);
+        }
+        else if (nowMs - window.MidAtMs >= WindowMs / 2)
+        {
+            window = new Window(window.MidHp, window.MidAtMs, hp, nowMs, hp, nowMs);
+        }
+        else
+        {
+            window = window with { NewHp = hp, NewAtMs = nowMs };
+        }
+
+        windows[entityId] = window;
+
+        if (nowMs - lastPruneAtMs > PruneStaleAfterMs)
+        {
+            Prune(nowMs);
+            lastPruneAtMs = nowMs;
         }
     }
 
-    public bool IsDoomed(IBattleChara target)
+    public bool IsDoomed(ulong entityId, uint currentHp)
     {
-        if (!windows.TryGetValue(target.EntityId, out var window) || window.NewHp >= window.OldHp)
+        if (!windows.TryGetValue(entityId, out var window) || window.NewHp >= window.OldHp)
         {
             return false;
         }
@@ -46,15 +55,15 @@ internal sealed class HpTracker
         }
 
         var hpPerMs = (double)(window.OldHp - window.NewHp) / spanMs;
-        return target.CurrentHp / hpPerMs < DoomedWithinMs;
+        return currentHp / hpPerMs < DoomedWithinMs;
     }
 
-    private void Prune(long now)
+    private void Prune(long nowMs)
     {
         staleIds.Clear();
         foreach (var (entityId, window) in windows)
         {
-            if (now - window.NewAtMs > PruneStaleAfterMs)
+            if (nowMs - window.NewAtMs > PruneStaleAfterMs)
             {
                 staleIds.Add(entityId);
             }

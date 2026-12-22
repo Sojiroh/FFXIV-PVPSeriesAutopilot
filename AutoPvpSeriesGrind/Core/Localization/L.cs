@@ -382,6 +382,22 @@ internal static class L
         public static readonly LocString New = new("changelog.new", "New");
         public static readonly LocPlural Changes = new("changelog.changes", "{0} change", "{0} changes");
 
+        public static readonly LocString[] Release21500 =
+        [
+            new("changelog.r21500.1", "Fixed the character standing still for up to 30 seconds after getting stuck three times, and running past its target because an old path kept going when a new one failed"),
+            new("changelog.r21500.2", "Fixed ledge shortcuts ending before the last jump, which left the character pressing into the ledge; a jump the game refused is now tried again"),
+            new("changelog.r21500.3", "Improved pathing: a retreat takes the direct route, detours and rounded corners are checked against walls, and being stunned or bound no longer counts as stuck"),
+            new("changelog.r21500.4", "Fixed targeting: an enemy under Guard is no longer picked while another target is available, an attacker next to you in Crystalline Conflict is no longer ignored, melee jobs prefer an enemy in reach over a far healer, and enemies behind a wall are skipped"),
+            new("changelog.r21500.5", "Fixed the Targeting setting doing nothing in Frontline and Rival Wings"),
+            new("changelog.r21500.6", "Improved the built-in rotation: skills with a cooldown are no longer passed over for filler, gap closers are used while chasing, escape dashes go the way you are retreating, and a retreat in Crystalline Conflict no longer attacks, so Sprint stays up"),
+            new("changelog.r21500.7", "Fixed an interrupted Elixir not being tried again, and Guard being used at low HP with no enemy nearby"),
+            new("changelog.r21500.8", "Fixed job rotations: Machinist's Wildfire detonating at once, Red Mage's Prefulgence and Vice of Thorns never being used, Warrior's Inner Chaos and Chaotic Cyclone, Black Mage never reaching its fire phase, and the limit break follow-ups of Warrior, Dark Knight and Summoner"),
+            new("changelog.r21500.9", "Fixed leaps such as Primal Rend, Onslaught and Plunge jumping at the enemy during a retreat or off the crystal"),
+            new("changelog.r21500.10", "Improved the Limit Break: it no longer goes to NPCs, follow-up skills are no longer spent the moment they appear, a target behind a wall gives way to the next one, Guard is judged per job, and the full range of each Limit Break is used"),
+            new("changelog.r21500.11", "Improved Crystalline Conflict: the character waits for the team instead of walking in and out of a fight it is losing, stays on the crystal while enemies keep their distance, holds a steady spot within range on ranged jobs, and keeps contesting in overtime"),
+            new("changelog.r21500.12", "Improved Frontline: attacks that follow you no longer break formation, the character stays mounted while the team rides on, and no longer walks back through a ground effect it just left"),
+        ];
+
         public static readonly LocString[] Release21400 =
         [
             new("changelog.r21400.1", "Removed the Rotation Solver Reborn block: the warning is gone and the grind no longer refuses to start, or stops, while RSR is enabled"),

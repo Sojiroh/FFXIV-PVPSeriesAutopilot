@@ -444,6 +444,20 @@
     "r21400": {
       "1": "Suppression du blocage lié à Rotation Solver Reborn : l'avertissement disparaît et le grind ne refuse plus de démarrer et ne s'arrête plus quand RSR est activé",
       "2": "Ajout de Rotation Solver Reborn comme choix de rotation dans les réglages de combat : RSR appuie sur vos compétences avec sa propre rotation JcJ pendant que le plugin continue de faire la file, de se déplacer et de choisir les cibles, et la rotation intégrée prend le relais dès que RSR ne tourne pas"
+    },
+    "r21500": {
+      "1": "Correction : le personnage restait immobile jusqu'à 30 secondes après s'être retrouvé bloqué trois fois, et dépassait sa cible parce qu'un ancien chemin continuait quand un nouveau échouait",
+      "2": "Correction : les raccourcis par les rebords s'arrêtaient avant le dernier saut, laissant le personnage pousser contre le rebord ; un saut refusé par le jeu est désormais retenté",
+      "3": "Amélioration des déplacements : un repli prend le chemin direct, les détours et les coins arrondis sont vérifiés par rapport aux murs, et être étourdi ou entravé ne compte plus comme être bloqué",
+      "4": "Correction du ciblage : un ennemi sous Garde n'est plus choisi tant qu'une autre cible est disponible, un attaquant à côté de vous en Crystalline Conflict n'est plus ignoré, les jobs de mêlée préfèrent un ennemi à portée à un soigneur éloigné, et les ennemis derrière un mur sont ignorés",
+      "5": "Correction : le réglage Ciblage n'avait aucun effet en Frontline et Rival Wings",
+      "6": "Amélioration de la rotation intégrée : les compétences à temps de recharge ne sont plus délaissées au profit des compétences de remplissage, les compétences de rapprochement sont utilisées pendant les poursuites, les ruées de fuite vont dans le sens du repli, et un repli en Crystalline Conflict n'attaque plus, pour que Sprint reste actif",
+      "7": "Correction : un Élixir interrompu n'était pas retenté, et Garde était utilisée avec peu de PV sans aucun ennemi à proximité",
+      "8": "Correction des rotations de jobs : Wildfire du machiniste explosait immédiatement, Prefulgence et Vice of Thorns du mage rouge n'étaient jamais utilisés, tout comme Inner Chaos et Chaotic Cyclone du guerrier, le mage noir n'atteignait jamais sa phase de feu, et les compétences qui suivent la Transcendance du guerrier, du chevalier noir et de l'invocateur étaient concernées aussi",
+      "9": "Correction : des bonds comme Primal Rend, Onslaught et Plunge sautaient sur l'ennemi pendant un repli ou en quittant le cristal",
+      "10": "Amélioration de la Transcendance : elle ne vise plus les PNJ, les compétences qui la suivent ne sont plus dépensées dès leur apparition, une cible derrière un mur laisse la place à la suivante, Garde est évaluée selon le job, et la portée complète de chaque Transcendance est utilisée",
+      "11": "Amélioration en Crystalline Conflict : le personnage attend l'équipe au lieu d'entrer et sortir d'un combat qu'elle est en train de perdre, reste sur le cristal tant que les ennemis gardent leurs distances, garde une position stable à portée avec les jobs à distance et continue de disputer le cristal en prolongation",
+      "12": "Amélioration en Frontline : les attaques qui vous suivent ne brisent plus la formation, le personnage reste sur sa monture tant que l'équipe continue d'avancer, et ne retraverse plus un effet au sol qu'il vient de quitter"
     }
   },
   "about": {

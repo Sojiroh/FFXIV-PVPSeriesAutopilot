@@ -1,3 +1,5 @@
+using AutoPvpSeriesGrind.Core.Game;
+using AutoPvpSeriesGrind.Core.Rotation;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin;
@@ -106,6 +108,12 @@ internal sealed class LimitBreakController : IDisposable
             return;
         }
 
+        // Confirmed before the next decision, so the report carries the target the limit break was sent at.
+        while (firer.TryConfirm(out var fired))
+        {
+            Report(in fired, settings);
+        }
+
         var jobId = self.ClassJob.RowId;
         var profile = LbCatalog.ResolveProfile(jobId);
         if (profile.ActionId == 0)
@@ -114,22 +122,29 @@ internal sealed class LimitBreakController : IDisposable
         }
 
         var rule = settings.RuleFor(jobId);
-        Scan(self, rule);
+        Scan(self, rule, profile.Range, now);
+        // Any action ends Guard, limit breaks included.
+        if (MatchState.HasStatus(self, PvpStatuses.Guard))
+        {
+            return;
+        }
+
         if (decisionMaker.Decide(in profile, rule, settings, self, hostiles, allies, hpTracker) is { } decision)
         {
-            Fire(jobId, in decision, settings);
+            firer.Submit(jobId, decision.HardTarget, decision.EnemiesAffected);
         }
     }
 
-    private void Scan(IPlayerCharacter self, LbRule rule)
+    private void Scan(IPlayerCharacter self, LbRule rule, float actionRangeYalms, long nowMs)
     {
         var scanRange = rule.Mode == LbFireMode.Offensive
             ? FireDecisionMaker.ScanRangeYalms
             : MathF.Max(FireDecisionMaker.ScanRangeYalms, MathF.Max(rule.EnemyRadiusYalms, rule.AllyRadiusYalms));
-        TargetSelector.ScanHostiles(self, scanRange, hostiles);
+        TargetSelector.ScanHostiles(self, MathF.Max(scanRange, actionRangeYalms), hostiles);
         for (var hostileIndex = 0; hostileIndex < hostiles.Count; hostileIndex++)
         {
-            hpTracker.Sample(hostiles[hostileIndex]);
+            var hostile = hostiles[hostileIndex];
+            hpTracker.Sample(hostile.EntityId, hostile.CurrentHp, nowMs);
         }
 
         if (rule.Mode == LbFireMode.Offensive)
@@ -141,15 +156,10 @@ internal sealed class LimitBreakController : IDisposable
         TargetSelector.ScanAllies(self, scanRange, allies);
     }
 
-    private void Fire(uint jobId, in FireDecision decision, LimitBreakOptions settings)
+    private static void Report(in FiredLb fired, LimitBreakOptions settings)
     {
-        if (!firer.TryFire(jobId, decision.HardTarget, out var actionId))
-        {
-            return;
-        }
-
-        var actionName = LbCatalog.ActionName(actionId);
-        RunLog.Info($"limit break: fired {actionName} ({actionId}) on 0x{decision.HardTarget.EntityId:X} (caught {decision.EnemiesAffected})");
-        LbFeedback.OnFire(settings, actionName, decision.HardTarget.Name.TextValue);
+        var actionName = LbCatalog.ActionName(fired.ActionId);
+        RunLog.Info($"limit break: fired {actionName} ({fired.ActionId}) on 0x{fired.TargetEntityId:X} (caught {fired.EnemiesAffected})");
+        LbFeedback.OnFire(settings, actionName, fired.TargetName);
     }
 }

@@ -18,7 +18,9 @@ internal readonly record struct PvpActionInfo(
     bool HasCastTime,
     sbyte Range,
     byte EffectRange,
-    byte CooldownGroup)
+    byte CooldownGroup,
+    byte AdditionalCooldownGroup,
+    bool HasCharges)
 {
     public bool IsGcd => Slot != PvpActionSlot.Ability;
 }

@@ -24,6 +24,7 @@ internal enum RuleWhen : byte
     Recasting,
     StandingStill,
     OnTheMove,
+    MayLeap,
     EnemyInReachBelow,
 }
 
@@ -68,6 +69,7 @@ internal static class When
     public static readonly RuleCondition NotLastUsed = new(RuleWhen.NotLastUsed);
     public static readonly RuleCondition StandingStill = new(RuleWhen.StandingStill);
     public static readonly RuleCondition OnTheMove = new(RuleWhen.OnTheMove);
+    public static readonly RuleCondition MayLeap = new(RuleWhen.MayLeap);
 
     public static RuleCondition SelfHas(uint status) => new(RuleWhen.SelfHasStatus, status);
     public static RuleCondition SelfLacks(uint status) => new(RuleWhen.SelfLacksStatus, status);

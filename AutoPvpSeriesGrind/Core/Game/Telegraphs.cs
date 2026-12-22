@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
 using ECommons.GameFunctions;
 using System.Numerics;
+using ActionType = FFXIVClientStructs.FFXIV.Client.Game.ActionType;
 using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace AutoPvpSeriesGrind.Core.Game;
@@ -21,7 +22,8 @@ internal static class Telegraphs
 
     public static void CollectCast(IBattleChara caster, List<Hazard> hazards)
     {
-        if (!caster.IsCasting)
+        // A mount or item cast id is a row of another sheet and can collide with an AoE action.
+        if (!caster.IsCasting || caster.CastActionType != (byte)ActionType.Action)
         {
             return;
         }
@@ -34,6 +36,13 @@ internal static class Telegraphs
         if (!Svc.Data.GetExcelSheet<GameAction>().TryGetRow(caster.CastActionId, out var action)
             || action.EffectRange == 0
             || action.CastType == SingleTargetCastType)
+        {
+            return;
+        }
+        // Aimed at us, a circle or line follows and cannot be dodged; a cone is kept because it can still be outranged.
+        if (!action.TargetArea
+            && action.CastType is TargetedCircleCastType or LineCastType
+            && caster.CastTargetObjectId == Svc.Objects.LocalPlayer?.GameObjectId)
         {
             return;
         }
@@ -68,16 +77,13 @@ internal static class Telegraphs
         CollectCast(caster, hazards);
     }
 
-    public static void CollectPlacedZones(List<Hazard> hazards)
+    public static void CollectPlacedZone(IGameObject gameObject, List<Hazard> hazards)
     {
-        foreach (var gameObject in Svc.Objects)
+        if (gameObject.ObjectKind != ObjectKind.AreaObject || OwnedByFriend(gameObject))
         {
-            if (gameObject.ObjectKind != ObjectKind.AreaObject || OwnedByFriend(gameObject))
-            {
-                continue;
-            }
-            hazards.Add(new Hazard(HazardShape.Circle, gameObject.Position, Vector3.UnitX, PlacedZoneRadiusYalms, 0f, gameObject.Name.TextValue));
+            return;
         }
+        hazards.Add(new Hazard(HazardShape.Circle, gameObject.Position, Vector3.UnitX, PlacedZoneRadiusYalms, 0f, gameObject.Name.TextValue));
     }
 
     private static bool OwnedByFriend(IGameObject gameObject)

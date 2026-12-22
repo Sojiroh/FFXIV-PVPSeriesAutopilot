@@ -46,6 +46,57 @@ public sealed class HazardAvoidanceTests
     }
 
     [Fact]
+    public void PathThroughAZoneGoesBesideItWithoutBecomingADodge()
+    {
+        var zone = new Hazard(HazardShape.Circle, Vector3.Zero, Vector3.UnitZ, 8f, 0f, "Test Zone");
+        var self = new Vector3(-20f, 0f, 0f);
+        var plan = HazardAvoidance.Apply(Snapshot(self, zone), HoldAt(new Vector3(20f, 0f, 0f)));
+
+        for (var step = 0; step <= 100; step++)
+        {
+            Assert.False(zone.Contains(Vector3.Lerp(self, plan.Destination, step / 100f), 0f));
+        }
+        Assert.Equal(MoveKind.Hold, plan.Kind);
+        Assert.Equal(Posture.Hold, plan.Posture);
+    }
+
+    [Fact]
+    public void DetourWaypointIsNeverSoCloseThatItCountsAsReached()
+    {
+        var zone = new Hazard(HazardShape.Circle, Vector3.Zero, Vector3.UnitZ, 8f, 0f, "Test Zone");
+        var self = new Vector3(9.12f, 0f, 2.86f);
+        var destination = new Vector3(-5.5f, 0f, 24.79f);
+        var plan = HazardAvoidance.Apply(Snapshot(self, zone), HoldAt(destination));
+
+        Assert.True(plan.Destination == destination || Vector3.Distance(self, plan.Destination) >= 4.5f);
+    }
+
+    [Fact]
+    public void DetourStartedCloseToAZoneStaysOutOfItsMargin()
+    {
+        var zone = new Hazard(HazardShape.Circle, Vector3.Zero, Vector3.UnitZ, 8f, 0f, "Test Zone");
+        var self = new Vector3(-11f, 0f, 0f);
+        var plan = HazardAvoidance.Apply(Snapshot(self, zone), HoldAt(new Vector3(20f, 0f, 0f)));
+
+        for (var step = 0; step <= 100; step++)
+        {
+            Assert.False(zone.Contains(Vector3.Lerp(self, plan.Destination, step / 100f), 1.5f));
+        }
+        Assert.NotEqual(self, plan.Destination);
+    }
+
+    [Fact]
+    public void DodgeSkipsExitsThatCannotBeReached()
+    {
+        var snapshot = Snapshot(Vector3.Zero, CircleAtOrigin);
+        var dodged = HazardAvoidance.TryDodge(snapshot, new Vector3(20f, 0f, 0f), out var exit, out _, point => point.X <= 0f);
+
+        Assert.True(dodged);
+        Assert.True(exit.X <= 0f);
+        Assert.False(CircleAtOrigin.Contains(exit, 0f));
+    }
+
+    [Fact]
     public void PlanWithoutHazardsIsUnchanged()
     {
         var original = HoldAt(new Vector3(2f, 0f, 0f));

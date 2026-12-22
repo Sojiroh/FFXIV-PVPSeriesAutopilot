@@ -9,12 +9,20 @@ namespace AutoPvpSeriesGrind.Core.LimitBreak;
 internal static class LbCatalog
 {
     private const uint LimitBreakCategoryId = 15;
+    private const uint CommunioActionId = 29554;
+    private const uint TerminalTriggerActionId = 29469;
+    private const uint SecondTerminalTriggerActionId = 29131;
 
     private static readonly Lazy<Dictionary<uint, uint[]>> ActionsByJobId = new(BuildIndex);
     private static readonly Dictionary<uint, LbTargetingProfile> ProfileCache = [];
 
     public static uint[] ResolveActionIds(uint classJobId)
         => ActionsByJobId.Value.TryGetValue(classJobId, out var actionIds) ? actionIds : [];
+
+    // Follow-ups on the button that the parent's rule must not press: the rotation holds Communio for the last
+    // Enshrouded stack, and Terminal Trigger cuts Relentless Rush short when it would have activated by itself.
+    public static bool IsNeverPressed(uint actionId)
+        => actionId is CommunioActionId or TerminalTriggerActionId or SecondTerminalTriggerActionId;
 
     // The follow-up a used limit break turns into is aimed by its own reach, not the limit break's.
     public static LbTargetingProfile ResolveProfile(uint classJobId)
@@ -23,7 +31,7 @@ internal static class LbCatalog
         for (var actionIndex = 0; actionIndex < actionIds.Length; actionIndex++)
         {
             var current = ActionOps.Adjusted(actionIds[actionIndex]);
-            if (current != actionIds[actionIndex])
+            if (current != actionIds[actionIndex] && !IsNeverPressed(current))
             {
                 return ProfileFor(current);
             }

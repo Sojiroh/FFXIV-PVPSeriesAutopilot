@@ -84,28 +84,53 @@ internal static class RouteShaper
     private const int MaxStructureDetours = 4;
     private const float MinTurnCosine = 0.94f;
     private const float SnapToleranceYalms = 0.3f;
+    private const float MaxCornerHeightShiftYalms = 0.5f;
+    private const float DepthSlackYalms = 0.05f;
     private const float MinVectorSq = 0.0001f;
 
-    public static void SkirtStructures(List<Vector3> waypoints, IReadOnlyList<PvpStructure> structures, Func<Vector3, Vector3?> snap)
+    public static void SkirtStructures(List<Vector3> waypoints, IReadOnlyList<PvpStructure> structures, Func<Vector3, Vector3?> snap,
+        Func<Vector3, Vector3, bool>? walkable = null)
     {
         if (structures.Count == 0)
         {
             return;
         }
 
+        Span<Vector3> detours = stackalloc Vector3[MaxStructureDetours];
         var inserted = 0;
         for (var segmentIndex = 0; segmentIndex < waypoints.Count - 1 && inserted < MaxStructureDetours; segmentIndex++)
         {
-            if (DetourAround(waypoints[segmentIndex], waypoints[segmentIndex + 1], structures, snap) is not { } detour)
+            if (DetourAround(waypoints[segmentIndex], waypoints[segmentIndex + 1], structures, snap, walkable) is not { } detour)
             {
                 continue;
             }
             waypoints.Insert(segmentIndex + 1, detour);
-            inserted++;
+            detours[inserted++] = detour;
+            // The leg up to the detour can still clip a nearer structure, so look at it again.
+            segmentIndex--;
+        }
+        DropBlockedDetours(waypoints, detours[..inserted], walkable);
+    }
+
+    // A leg into another structure skips the walkable check on the promise of its own detour, which may never come.
+    private static void DropBlockedDetours(List<Vector3> waypoints, ReadOnlySpan<Vector3> detours,
+        Func<Vector3, Vector3, bool>? walkable)
+    {
+        for (var pointIndex = 1; pointIndex < waypoints.Count - 1; pointIndex++)
+        {
+            if (!detours.Contains(waypoints[pointIndex])
+                || LegsWalkable(walkable, waypoints[pointIndex - 1], waypoints[pointIndex], waypoints[pointIndex + 1]))
+            {
+                continue;
+            }
+            waypoints.RemoveAt(pointIndex);
+            // Removing it joins two legs, so the point before has to be checked again.
+            pointIndex = Math.Max(0, pointIndex - 2);
         }
     }
 
-    public static void RoundCorners(List<Vector3> waypoints, float rounding, Func<Vector3, Vector3?> snap)
+    public static void RoundCorners(List<Vector3> waypoints, float rounding, Func<Vector3, Vector3?> snap,
+        Func<Vector3, Vector3, bool>? walkable = null)
     {
         if (rounding <= 0f)
         {
@@ -128,7 +153,10 @@ internal static class RouteShaper
             }
 
             var candidate = corner + outward * (rounding * MathF.Min(1f, 1f - cosine));
-            if (snap(candidate) is not { } snapped || VectorMath.HorizontalDistance(snapped, candidate) > SnapToleranceYalms)
+            if (snap(candidate) is not { } snapped
+                || VectorMath.HorizontalDistance(snapped, candidate) > SnapToleranceYalms
+                || MathF.Abs(snapped.Y - corner.Y) > MaxCornerHeightShiftYalms
+                || !LegsWalkable(walkable, waypoints[cornerIndex - 1], snapped, waypoints[cornerIndex + 1]))
             {
                 continue;
             }
@@ -136,36 +164,68 @@ internal static class RouteShaper
         }
     }
 
-    private static Vector3? DetourAround(Vector3 start, Vector3 end, IReadOnlyList<PvpStructure> structures, Func<Vector3, Vector3?> snap)
+    private static Vector3? DetourAround(Vector3 start, Vector3 end, IReadOnlyList<PvpStructure> structures, Func<Vector3, Vector3?> snap,
+        Func<Vector3, Vector3, bool>? walkable)
     {
         for (var structureIndex = 0; structureIndex < structures.Count; structureIndex++)
         {
             var structure = structures[structureIndex];
+            if (!Intrudes(start, end, structure, out var closest, out var offset))
+            {
+                continue;
+            }
+
             var clearance = structure.Radius + StructureClearanceYalms;
-            if (VectorMath.HorizontalDistance(start, structure.Position) < clearance
-                || VectorMath.HorizontalDistance(end, structure.Position) < clearance)
-            {
-                continue;
-            }
-
-            var closest = ClosestOnSegment(start, end, structure.Position);
-            var offset = closest - structure.Position;
-            offset.Y = 0f;
             var distance = offset.Length();
-            if (distance >= clearance)
-            {
-                continue;
-            }
-
             var side = distance * distance > MinVectorSq
                 ? offset / distance
                 : VectorMath.RightOf(VectorMath.FlatDirection(end - start) ?? Vector3.UnitX);
-            return snap((structure.Position + side * (clearance + StructureDetourExtraYalms)) with { Y = closest.Y });
+            if (snap((structure.Position + side * (clearance + StructureDetourExtraYalms)) with { Y = closest.Y }) is not { } detour
+                || VectorMath.HorizontalDistance(detour, structure.Position) < clearance
+                || !IsDetourLegUsable(start, detour, structures, structureIndex, walkable)
+                || !IsDetourLegUsable(detour, end, structures, structureIndex, walkable))
+            {
+                continue;
+            }
+            return detour;
         }
         return null;
     }
 
-    private static Vector3 ClosestOnSegment(Vector3 start, Vector3 end, Vector3 point)
+    private static bool Intrudes(Vector3 start, Vector3 end, PvpStructure structure, out Vector3 closest, out Vector3 offset)
+    {
+        closest = ClosestOnSegment(start, end, structure.Position);
+        offset = closest - structure.Position;
+        offset.Y = 0f;
+        // A leg that gets no deeper than its own ends stays: no detour can move those.
+        var endsDistance = MathF.Min(VectorMath.HorizontalDistance(start, structure.Position),
+            VectorMath.HorizontalDistance(end, structure.Position));
+        return offset.Length() < MathF.Min(structure.Radius + StructureClearanceYalms, endsDistance) - DepthSlackYalms;
+    }
+
+    private static bool IsDetourLegUsable(Vector3 start, Vector3 end, IReadOnlyList<PvpStructure> structures, int detouredIndex,
+        Func<Vector3, Vector3, bool>? walkable)
+    {
+        if (walkable is null)
+        {
+            return true;
+        }
+
+        // A leg into another structure gets its own detour on a later pass; vetoing it here would leave both unskirted.
+        for (var structureIndex = 0; structureIndex < structures.Count; structureIndex++)
+        {
+            if (structureIndex != detouredIndex && Intrudes(start, end, structures[structureIndex], out _, out _))
+            {
+                return true;
+            }
+        }
+        return walkable(start, end);
+    }
+
+    private static bool LegsWalkable(Func<Vector3, Vector3, bool>? walkable, Vector3 before, Vector3 point, Vector3 after)
+        => walkable is null || (walkable(before, point) && walkable(point, after));
+
+    internal static Vector3 ClosestOnSegment(Vector3 start, Vector3 end, Vector3 point)
     {
         var segmentX = end.X - start.X;
         var segmentZ = end.Z - start.Z;

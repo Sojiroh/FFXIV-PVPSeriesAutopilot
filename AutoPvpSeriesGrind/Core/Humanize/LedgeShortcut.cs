@@ -1,3 +1,4 @@
+using AutoPvpSeriesGrind.Core.Combat;
 using AutoPvpSeriesGrind.Core.Game;
 using AutoPvpSeriesGrind.Core.Util;
 using System.Numerics;
@@ -17,10 +18,11 @@ internal static class LedgeShortcut
     private const float MaxDropYalms = 3.5f;
     private const float EndHeightToleranceYalms = 1.2f;
     private const float ChestHeightYalms = 1.6f;
+    private const float KneeHeightYalms = 0.45f;
     private const int MaxCandidates = 3;
 
-    public static bool TryPlan(Vector3 self, List<Vector3> waypoints, Func<Vector3, bool> rejected, Span<Vector3> edges,
-        out int edgeCount, out int skipCount)
+    public static bool TryPlan(Vector3 self, List<Vector3> waypoints, IReadOnlyList<PvpStructure> obstacles,
+        Func<Vector3, bool> rejected, Span<Vector3> edges, out int edgeCount, out int skipCount)
     {
         edgeCount = 0;
         skipCount = 0;
@@ -30,7 +32,7 @@ internal static class LedgeShortcut
         {
             var endIndex = candidates[candidateIndex];
             var end = waypoints[endIndex];
-            if (rejected(end) || !TryProfile(self, end, edges, out edgeCount))
+            if (CrossesStructure(self, end, obstacles) || !TryProfile(self, end, rejected, edges, out edgeCount))
             {
                 continue;
             }
@@ -40,6 +42,22 @@ internal static class LedgeShortcut
         }
 
         edgeCount = 0;
+        return false;
+    }
+
+    public static bool IsWalkable(Vector3 from, Vector3 to) => TryProfile(from, to, null, [], out _);
+
+    private static bool CrossesStructure(Vector3 self, Vector3 end, IReadOnlyList<PvpStructure> obstacles)
+    {
+        for (var obstacleIndex = 0; obstacleIndex < obstacles.Count; obstacleIndex++)
+        {
+            var obstacle = obstacles[obstacleIndex];
+            var closest = RouteShaper.ClosestOnSegment(self, end, obstacle.Position);
+            if (VectorMath.HorizontalDistance(closest, obstacle.Position) < obstacle.Radius)
+            {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -73,7 +91,7 @@ internal static class LedgeShortcut
         return candidateCount;
     }
 
-    private static bool TryProfile(Vector3 self, Vector3 end, Span<Vector3> edges, out int edgeCount)
+    private static bool TryProfile(Vector3 self, Vector3 end, Func<Vector3, bool>? rejected, Span<Vector3> edges, out int edgeCount)
     {
         edgeCount = 0;
         var length = VectorMath.HorizontalDistance(self, end);
@@ -84,13 +102,11 @@ internal static class LedgeShortcut
         for (var stepIndex = 1; stepIndex <= steps; stepIndex++)
         {
             var point = Vector3.Lerp(self, end, (float)stepIndex / steps);
-            var chestFrom = previousPoint with { Y = previousGround + ChestHeightYalms };
-            var chestTo = point with { Y = previousGround + ChestHeightYalms };
-            if (!Terrain.TryBlocked(chestFrom, chestTo, out var blocked) || blocked)
+            if (!IsClear(previousPoint, point, previousGround + ChestHeightYalms))
             {
                 return false;
             }
-            if (Terrain.GroundBelow(point, probeFromY) is not { } ground)
+            if (Terrain.GroundBelow(point, probeFromY) is not { } ground || rejected?.Invoke(point with { Y = ground }) == true)
             {
                 return false;
             }
@@ -108,10 +124,18 @@ internal static class LedgeShortcut
                 }
                 edges[edgeCount++] = Vector3.Lerp(previousPoint, point, 0.5f) with { Y = previousGround };
             }
+            // A thin railing slips under the chest ray and between two ground samples.
+            else if (!IsClear(previousPoint, point, previousGround + KneeHeightYalms))
+            {
+                return false;
+            }
 
             previousGround = ground;
             previousPoint = point;
         }
         return MathF.Abs(previousGround - end.Y) <= EndHeightToleranceYalms;
     }
+
+    private static bool IsClear(Vector3 start, Vector3 end, float height)
+        => Terrain.TryBlocked(start with { Y = height }, end with { Y = height }, out var blocked) && !blocked;
 }

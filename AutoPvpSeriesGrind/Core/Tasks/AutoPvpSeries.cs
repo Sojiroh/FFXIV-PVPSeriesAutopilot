@@ -38,6 +38,7 @@ internal sealed partial class AutoPvpSeries : AutoCommon
     private readonly GreetingDirector greeting = new();
     private SelfSignClearer signClearer;
     private readonly Action holdStill;
+    private readonly Func<Vector3, bool> isReachable;
     private Persona persona = Persona.Neutral;
 
     public AutoPvpSeries(SessionStats session)
@@ -45,8 +46,11 @@ internal sealed partial class AutoPvpSeries : AutoCommon
         this.session = session;
         rotation = new RotationController(brain);
         holdStill = movement.Stop;
+        isReachable = movement.IsReachable;
         brain.CanSee = LineOfSight.IsVisible;
-        brain.Reachable = movement.IsReachable;
+        brain.Reachable = isReachable;
+        frontline.Reachable = isReachable;
+        rivalWings.Reachable = isReachable;
     }
 
     private long nextQueueAllowedAtMs;
@@ -92,6 +96,10 @@ internal sealed partial class AutoPvpSeries : AutoCommon
         public int LeaveAttempts;
         public long NextLeaveRetryAtMs;
         public long TimerZeroSinceMs;
+        public bool SawLiveTimer;
+        public long LiveTimerZeroSinceMs;
+        public bool LoggedOvertime;
+        public long MovementHeldUntilMs;
 
         public void Reset() => this = default;
     }
@@ -175,6 +183,10 @@ internal sealed partial class AutoPvpSeries : AutoCommon
         rivalWings.SetStrategy(cfg.FrontlineStrategy, cfg.CustomFrontline);
         brain.OwnsTargeting = settings.BrainTargets;
         brain.Targeting = cfg.Targeting;
+        frontline.OwnsTargeting = settings.BrainTargets;
+        frontline.Targeting = cfg.Targeting;
+        rivalWings.OwnsTargeting = settings.BrainTargets;
+        rivalWings.Targeting = cfg.Targeting;
         rotation.Configure(cfg.RotationProvider, RotationSettings.From(cfg));
 
         ApsgChat.Print(Loc.T(L.Notice.Starting, modeLabel, PlanText.StopSummary(cfg)));
@@ -223,7 +235,7 @@ internal sealed partial class AutoPvpSeries : AutoCommon
 
             if (matchFlow.InMatchLive)
             {
-                await TickLiveMatch();
+                TickLiveMatch();
             }
 
             await DelayMs(matchFlow.InMatchLive ? LiveTickMs : MainLoopIdleMs);
@@ -280,20 +292,6 @@ internal sealed partial class AutoPvpSeries : AutoCommon
         if (settings.Humanize != HumanizeLevel.Off)
         {
             LogDiagnostic($"play style for this match -> {persona.Describe()}");
-        }
-    }
-
-    private async Task ReactToPostureChange(bool changed)
-    {
-        if (!changed)
-        {
-            return;
-        }
-
-        var reactionMs = persona.NextReactionMs();
-        if (reactionMs > 0)
-        {
-            await DelayMs(reactionMs);
         }
     }
 }

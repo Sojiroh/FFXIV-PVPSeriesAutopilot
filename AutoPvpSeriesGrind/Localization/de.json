@@ -444,6 +444,20 @@
     "r21400": {
       "1": "Die Sperre für Rotation Solver Reborn wurde entfernt: Die Warnung ist weg, und der Grind verweigert weder den Start noch stoppt er, solange RSR aktiviert ist",
       "2": "Rotation Solver Reborn als Rotationsauswahl in den Kampfeinstellungen hinzugefügt: RSR drückt deine Fähigkeiten mit seiner eigenen PvP-Rotation, während das Plugin sich weiter anstellt, bewegt und Ziele wählt; die eingebaute Rotation springt ein, sobald RSR nicht läuft"
+    },
+    "r21500": {
+      "1": "Behoben: Die Figur stand bis zu 30 Sekunden still, nachdem sie dreimal hängen geblieben war, und lief an ihrem Ziel vorbei, weil ein alter Weg weiterlief, wenn ein neuer fehlschlug",
+      "2": "Behoben: Abkürzungen über Kanten endeten vor dem letzten Sprung, sodass die Figur gegen die Kante drückte; ein Sprung, den das Spiel verweigert hat, wird jetzt erneut versucht",
+      "3": "Verbesserte Wegfindung: Ein Rückzug nimmt den direkten Weg, Umwege und abgerundete Ecken werden auf Wände geprüft, und Betäubung oder Fesselung zählen nicht mehr als Hängenbleiben",
+      "4": "Behoben: Zielwahl: Ein Gegner unter Guard wird nicht mehr gewählt, solange ein anderes Ziel verfügbar ist, ein Angreifer direkt neben dir in Crystalline Conflict wird nicht mehr ignoriert, Nahkampf-Jobs ziehen einen Gegner in Reichweite einem fernen Heiler vor, und Gegner hinter einer Wand werden übersprungen",
+      "5": "Behoben: Die Einstellung Zielwahl hatte in Frontline und Rival Wings keine Wirkung",
+      "6": "Die eingebaute Rotation wurde verbessert: Fähigkeiten mit Abklingzeit werden nicht mehr zugunsten von Füllfähigkeiten übergangen, Annäherungssprünge werden beim Verfolgen genutzt, Fluchtsprünge gehen in die Richtung deines Rückzugs, und ein Rückzug in Crystalline Conflict greift nicht mehr an, sodass Sprint aktiv bleibt",
+      "7": "Behoben: Ein unterbrochenes Elixir wurde nicht erneut versucht, und Guard wurde bei niedrigen HP ohne Gegner in der Nähe eingesetzt",
+      "8": "Behoben: Job-Rotationen: Wildfire des Maschinisten detonierte sofort, Prefulgence und Vice of Thorns des Rotmagiers wurden nie eingesetzt, Inner Chaos und Chaotic Cyclone des Kriegers ebenso, der Schwarzmagier erreichte nie seine Feuerphase, und auch die Folgeaktionen des Limitrauschs von Krieger, Dunkelritter und Beschwörer wurden korrigiert",
+      "9": "Behoben: Sprungangriffe wie Primal Rend, Onslaught und Plunge sprangen während eines Rückzugs zum Gegner oder vom Kristall herunter",
+      "10": "Verbesserter Limitrausch: Er trifft keine NPCs mehr, Folgeaktionen werden nicht mehr sofort bei ihrem Erscheinen verbraucht, ein Ziel hinter einer Wand macht dem nächsten Platz, Guard wird je nach Job beurteilt, und die volle Reichweite jedes Limitrauschs wird genutzt",
+      "11": "Crystalline Conflict verbessert: Die Figur wartet auf das Team, statt in einen verlorenen Kampf hinein- und wieder hinauszulaufen, bleibt auf dem Kristall, solange die Gegner Abstand halten, hält mit Fernkampf-Jobs eine feste Position in Reichweite und kämpft in der Verlängerung weiter um den Kristall",
+      "12": "Frontline verbessert: Angriffe, die dir folgen, brechen die Formation nicht mehr auf, die Figur bleibt auf dem Reittier, während das Team weiterreitet, und läuft nicht mehr durch einen Bodeneffekt zurück, den sie gerade verlassen hat"
     }
   },
   "about": {

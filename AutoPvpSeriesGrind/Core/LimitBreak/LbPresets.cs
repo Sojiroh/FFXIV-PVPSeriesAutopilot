@@ -59,12 +59,12 @@ internal static class LbPresets
         [JobId.Ninja] = OffensivePercent(48f),
 
         [JobId.Paladin] = Defensive(allyHp: 60f, allies: 2, allyRadius: 15f, enemies: 2, enemyRadius: 15f),
-        [JobId.Sage] = Defensive(allyHp: 65f, allies: 2, allyRadius: 12f, enemies: 2, enemyRadius: 15f),
-        [JobId.Pictomancer] = Defensive(allyHp: 70f, allies: 2, allyRadius: 15f, enemies: 2, enemyRadius: 15f),
+        [JobId.Sage] = Defensive(allyHp: 65f, allies: 2, allyRadius: 5f, enemies: 2, enemyRadius: 15f),
+        [JobId.Pictomancer] = Defensive(allyHp: 70f, allies: 2, allyRadius: 8f, enemies: 2, enemyRadius: 15f),
         [JobId.Scholar] = Defensive(allyHp: 70f, allies: 2, allyRadius: 20f, enemies: 1, enemyRadius: 25f),
         [JobId.RedMage] = Defensive(allyHp: 70f, allies: 2, allyRadius: 15f, enemies: 2, enemyRadius: 20f),
 
-        [JobId.Astrologian] = Utility(allies: 2, allyRadius: 20f, enemies: 2, enemyRadius: 20f),
+        [JobId.Astrologian] = Utility(allies: 2, allyRadius: 15f, enemies: 2, enemyRadius: 15f),
         [JobId.Bard] = Utility(allies: 2, allyRadius: 25f, enemies: 2, enemyRadius: 25f),
         [JobId.Warrior] = Utility(allies: 1, allyRadius: 20f, enemies: 2, enemyRadius: 12f),
         [JobId.Gunbreaker] = Utility(allies: 1, allyRadius: 20f, enemies: 2, enemyRadius: 8f),

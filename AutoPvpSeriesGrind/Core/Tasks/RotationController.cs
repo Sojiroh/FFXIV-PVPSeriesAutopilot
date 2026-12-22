@@ -29,6 +29,15 @@ internal sealed class RotationController(PvpBrain brain)
 
     public void OnMatchStart() => driver.OnAlive();
 
+    // Drive is not reached while casting, so the casting branches call this to drop casts that no longer pay off.
+    public void TickCasting()
+    {
+        if (provider == RotationProvider.Internal)
+        {
+            PvpRotationDriver.CancelWastedCast();
+        }
+    }
+
     public void TickDeathAndRespawn()
     {
         if (MatchState.LocalIsDead())
@@ -48,7 +57,7 @@ internal sealed class RotationController(PvpBrain brain)
         }
 
         wasDead = true;
-        brain.Reset();
+        brain.OnDeath();
         RunLog.Info("death detected -> waiting for respawn");
     }
 

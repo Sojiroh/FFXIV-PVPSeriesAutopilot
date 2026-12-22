@@ -444,6 +444,20 @@
     "r21400": {
       "1": "Removido o bloqueio do Rotation Solver Reborn: o aviso sumiu e o grind não se recusa mais a iniciar nem para enquanto o RSR está ativado",
       "2": "Adicionado o Rotation Solver Reborn como opção de rotação nas configurações de combate: o RSR aperta suas habilidades com a própria rotação de JcJ enquanto o plugin continua entrando na fila, se movendo e escolhendo alvos, e a rotação embutida assume sempre que o RSR não estiver rodando"
+    },
+    "r21500": {
+      "1": "Corrigido: o personagem ficava parado por até 30 segundos depois de travar três vezes e passava do alvo porque uma rota antiga continuava quando uma nova falhava",
+      "2": "Corrigido: os atalhos por beiradas terminavam antes do último pulo, deixando o personagem forçando contra a beirada; um pulo recusado pelo jogo agora é tentado de novo",
+      "3": "Melhorada a navegação: um recuo segue pela rota direta, desvios e cantos arredondados são conferidos contra paredes, e estar atordoado ou preso no lugar não conta mais como travar",
+      "4": "Corrigida a escolha de alvos: um inimigo com Guard não é mais escolhido enquanto houver outro alvo, um atacante ao seu lado no Crystalline Conflict não é mais ignorado, jobs corpo a corpo preferem um inimigo ao alcance a um curandeiro distante, e inimigos atrás de uma parede são ignorados",
+      "5": "Corrigido: a configuração Alvo não fazia nada em Frontline e Rival Wings",
+      "6": "Melhorada a rotação embutida: habilidades com recarga não são mais preteridas por habilidades de preenchimento, as habilidades de aproximação são usadas durante a perseguição, os avanços de fuga vão na direção do seu recuo, e um recuo no Crystalline Conflict não ataca mais, então o Sprint continua ativo",
+      "7": "Corrigido: um Elixir interrompido não era tentado de novo, e Guard era usado com HP baixo sem nenhum inimigo por perto",
+      "8": "Corrigidas as rotações dos jobs: Wildfire do Machinist detonando na hora, Prefulgence e Vice of Thorns do Red Mage nunca sendo usados, Inner Chaos e Chaotic Cyclone do Warrior, o Mago Negro nunca chegando à fase de fogo, e as habilidades subsequentes do Limit Break de Warrior, Dark Knight e Summoner",
+      "9": "Corrigido: saltos como Primal Rend, Onslaught e Plunge pulavam no inimigo durante um recuo ou para fora do cristal",
+      "10": "Melhorado o Limit Break: ele não vai mais em NPCs, as habilidades subsequentes não são mais gastas assim que aparecem, um alvo atrás de uma parede dá lugar ao próximo, Guard é avaliado por job, e o alcance completo de cada Limit Break é usado",
+      "11": "Melhorado o Crystalline Conflict: o personagem espera o time em vez de entrar e sair de uma luta que está perdendo, fica no cristal enquanto os inimigos mantêm distância, segura uma posição estável dentro do alcance nos jobs à distância e continua disputando na prorrogação",
+      "12": "Melhorado o Frontline: ataques que seguem você não desfazem mais a formação, o personagem continua montado enquanto o time segue em frente, e não volta mais a atravessar um efeito de área no chão do qual acabou de sair"
     }
   },
   "about": {

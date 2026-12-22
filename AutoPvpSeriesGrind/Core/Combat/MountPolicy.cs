@@ -23,6 +23,8 @@ internal sealed class MountPolicy
     // character mounts, takes two steps and dismounts over and over (issue #49).
     private const float ThreatenedClearanceYalms = 2f * MountClearanceYalms;
     private const float RidingTeamTravelYalms = 15f;
+    // Getting off alone while the whole team rides past a distant enemy leaves the character behind on foot.
+    private const float RidingTeamDangerShare = 0.5f;
     private const int MinRideMs = 3000;
     private const int RemountCooldownMs = 8000;
     private const int ThreatenedRemountCooldownMs = 15000;
@@ -80,7 +82,8 @@ internal sealed class MountPolicy
         {
             return MountDecision.Stay;
         }
-        if (inputs.NearestEnemyYalms <= dangerRadius)
+        var threatYalms = inputs.CrowdRiding ? dangerRadius * RidingTeamDangerShare : dangerRadius;
+        if (inputs.NearestEnemyYalms <= threatYalms)
         {
             dismountedByEnemy = true;
             return Request(MountIntent.Dismount, $"enemy {inputs.NearestEnemyYalms:F0}y away -> dismounting", nowMs);

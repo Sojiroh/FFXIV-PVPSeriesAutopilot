@@ -15,8 +15,9 @@ internal sealed class TargetSwapper
 
     public void Swap(IBattleChara target)
     {
+        // A self-cast decision hands over the player; the action takes the id, and the player keeps their target.
         var current = Svc.Targets.Target;
-        if (current?.EntityId == target.EntityId)
+        if (current?.EntityId == target.EntityId || target.EntityId == Svc.Objects.LocalPlayer?.EntityId)
         {
             return;
         }

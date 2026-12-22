@@ -54,9 +54,16 @@ internal static class JobRotationTables
         private const uint HolySheltron = 29067;
         private const uint ShieldSmite = 41430;
         private const uint Imperator = 41431;
+        private const uint Phalanx = 29069;
+        private const uint BladeOfFaith = 29071;
+        private const uint BladeOfTruth = 29072;
+        private const uint BladeOfValor = 29073;
 
         public static readonly RotationTable Table = new(0,
         [
+            UseAs(Phalanx, BladeOfFaith),
+            UseAs(Phalanx, BladeOfTruth),
+            UseAs(Phalanx, BladeOfValor),
             Use(Imperator),
             Use(ShieldSmite),
             Use(HolySpirit, ChargesAtLeast(2)),
@@ -64,7 +71,7 @@ internal static class JobRotationTables
             Use(HolySpirit),
             Use(Guardian, SelfHas(PvpStatuses.HallowedGround)),
             UseOnSelf(HolySheltron, SelfHpBelow(0.5f)),
-            Use(Intervene, TargetBeyond(6f)),
+            Use(Intervene, TargetBeyond(6f), MayLeap),
         ]);
     }
 
@@ -77,18 +84,23 @@ internal static class JobRotationTables
         private const uint Bloodwhetting = 29082;
         private const uint PrimalRend = 29084;
         private const uint PrimalWrath = 41433;
+        private const uint PrimalScream = 29083;
+        private const uint PrimalRuination = 41432;
+        private const uint InnerChaos = 29077;
+        private const uint ChaoticCyclone = 29736;
 
         public static readonly RotationTable Table = new(0,
         [
-            Use(PrimalRend),
+            UseAs(PrimalRend, PrimalRuination),
+            UseAs(PrimalRend, PrimalRend, MayLeap),
+            UseAsOnSelf(PrimalScream, PrimalWrath, EnemiesWithin(10f)),
+            UseAs(Blota, InnerChaos),
+            UseAsOnSelf(Bloodwhetting, ChaoticCyclone, EnemiesWithin(6f)),
             Use(Combo),
-            UseAs(Orogeny, PrimalWrath),
-            UseAs(Onslaught, PrimalWrath),
-            UseAs(Bloodwhetting, PrimalWrath),
-            Use(Blota),
-            Use(Onslaught),
+            UseAs(Blota, Blota, StandingStill),
+            Use(Onslaught, MayLeap),
             Use(Orogeny, EnemiesWithin(6f)),
-            UseOnSelf(Bloodwhetting, SelfHpBelow(0.6f)),
+            UseAsOnSelf(Bloodwhetting, Bloodwhetting, SelfHpBelow(0.6f)),
         ]);
     }
 
@@ -102,20 +114,21 @@ internal static class JobRotationTables
         private const uint SaltAndDarkness = 29095;
         private const uint SaltAndDarknessDetonate = 29096;
         private const uint Disesteem = 41437;
+        private const uint Eventide = 29097;
         private const uint Impalement = 41438;
         private const uint Blackblood = 3033;
         private const uint DarkArts = 3034;
 
         public static readonly RotationTable Table = new(0,
         [
-            UseAs(Combo, Disesteem),
+            UseAs(Eventide, Disesteem),
             UseOnSelf(Impalement, SelfHpBelow(0.6f), EnemiesWithin(6f)),
             Use(Combo),
             Use(TheBlackestNight, ChargesAtLeast(2), InCombat),
             UseAs(SaltedEarth, SaltAndDarkness),
             UseAs(SaltedEarth, SaltAndDarknessDetonate),
             UseOnSelf(SaltedEarth, EnemiesWithin(MeleeYalms)),
-            Use(Plunge),
+            Use(Plunge, MayLeap),
             Use(Shadowbringer, SelfLacks(Blackblood), SelfHpAbove(0.5f)),
             Use(Shadowbringer, SelfLacks(Blackblood), SelfHas(DarkArts)),
             UseOnSelf(TheBlackestNight, SelfHpBelow(0.5f)),
@@ -136,7 +149,7 @@ internal static class JobRotationTables
         public static readonly RotationTable Table = new(0,
         [
             UseOnSelf(HeartOfCorundum, SelfHpBelow(0.3f)),
-            Use(RoughDivide, SelfLacks(NoMercy)),
+            Use(RoughDivide, SelfLacks(NoMercy), MayLeap),
             Use(BlastingZone, TargetHpBelow(0.5f)),
             Use(Continuation),
             Use(GnashingFang),
@@ -156,14 +169,14 @@ internal static class JobRotationTables
         private const uint FiresReply = 41448;
         private const uint WindsReply = 41509;
         private const uint EarthResonance = 3171;
+        private const uint FireResonance = 3170;
 
         public static readonly RotationTable Table = new(0,
         [
             UseAsOnSelf(RiddleOfEarth, EarthsReply, SelfStatusEnding(EarthResonance, EndingSoonSec)),
             UseAsOnSelf(RiddleOfEarth, EarthsReply, SelfHpBelow(0.5f)),
             UseAsOnSelf(RiddleOfEarth, RiddleOfEarth, InCombat, SelfHpBelow(0.8f)),
-            UseOnSelf(RisingPhoenix, EnemiesWithin(6f), InCombat),
-            UseAsOnSelf(RiddleOfEarth, EarthsReply, EnemiesWithin(MeleeYalms)),
+            UseOnSelf(RisingPhoenix, EnemiesWithin(6f), InCombat, SelfLacks(FireResonance)),
             UseAs(Combo, PhantomRush),
             Use(FiresReply),
             Use(WindsReply),
@@ -178,20 +191,22 @@ internal static class JobRotationTables
         private const uint ChaoticSpring = 29490;
         private const uint Geirskogul = 29491;
         private const uint HighJump = 29493;
-        private const uint ElusiveJump = 29494;
-        private const uint WyrmwindThrust = 29495;
         private const uint HorridRoar = 29496;
+        private const uint Nastrond = 29492;
         private const uint Starcross = 41450;
+        private const uint LifeOfTheDragon = 3177;
 
         public static readonly RotationTable Table = new(0,
         [
-            UseAs(ElusiveJump, WyrmwindThrust),
             UseAs(Combo, HeavensThrust),
             UseAs(Combo, Starcross),
             Use(ChaoticSpring),
             Use(Combo),
             UseOnSelf(HorridRoar, EnemiesWithin(10f)),
-            Use(Geirskogul),
+            UseAs(Geirskogul, Geirskogul),
+            // Nastrond ends Life of the Dragon, so it waits for its full potency or the end of the buff.
+            UseAs(Geirskogul, Nastrond, TargetHpBelow(0.5f)),
+            UseAs(Geirskogul, Nastrond, SelfStatusEnding(LifeOfTheDragon, EndingSoonSec)),
             Use(HighJump, EnemiesWithin(MeleeYalms)),
         ]);
     }
@@ -199,6 +214,8 @@ internal static class JobRotationTables
     private static class Ninja
     {
         private const uint Combo = 29500;
+        private const uint GustSlash = 29501;
+        private const uint AeolianEdge = 29502;
         private const uint Assassinate = 29503;
         private const uint GokaMekkyaku = 29504;
         private const uint FumaShuriken = 29505;
@@ -219,13 +236,16 @@ internal static class JobRotationTables
             UseAs(Combo, Assassinate),
             UseAs(Combo, ZeshoMeppo, SelfLacks(Hidden)),
             UseAsOnSelf(ThreeMudra, Meisui, SelfHpBelow(0.5f), SelfLacks(Hidden)),
-            UseAs(Combo, ForkedRaiju, SelfLacks(Hidden)),
-            UseAs(Combo, FleetingRaiju, SelfLacks(Hidden)),
+            UseAs(Combo, ForkedRaiju, SelfLacks(Hidden), MayLeap),
+            UseAs(Combo, FleetingRaiju, SelfLacks(Hidden), MayLeap),
             UseAs(Dokumori, GokaMekkyaku, SelfLacks(Hidden)),
             UseAs(FumaShuriken, HyoshoRanryu, SelfLacks(Hidden)),
             UseAsOnSelf(Bunshin, Huton, SelfStatusEnding(ThreeMudraStatus, 1f), SelfLacks(Hidden)),
             Use(FumaShuriken, SelfLacks(Hidden)),
-            Use(Combo, SelfLacks(Hidden)),
+            // Named forms only: an unbound combo row would press Raiju past its posture gate.
+            UseAs(Combo, Combo, SelfLacks(Hidden)),
+            UseAs(Combo, GustSlash, SelfLacks(Hidden)),
+            UseAs(Combo, AeolianEdge, SelfLacks(Hidden)),
             UseAs(Dokumori, Dokumori, SelfLacks(Hidden)),
             UseAsOnSelf(Bunshin, Bunshin, SelfLacks(ThreeMudraStatus), EnemiesWithin(MaxRangeYalms), SelfLacks(Hidden)),
             UseAsOnSelf(ThreeMudra, ThreeMudra, SelfLacks(ThreeMudraStatus), EnemiesWithin(MaxRangeYalms), SelfLacks(Hidden)),
@@ -235,6 +255,12 @@ internal static class JobRotationTables
     private static class Samurai
     {
         private const uint Combo = 29523;
+        private const uint Gekko = 29524;
+        private const uint Kasha = 29525;
+        private const uint Hyosetsu = 29526;
+        private const uint Mangetsu = 29527;
+        private const uint Oka = 29528;
+        private const uint Kaiten = 3201;
         private const uint OgiNamikiri = 29530;
         private const uint KaeshiNamikiri = 29531;
         private const uint Soten = 29532;
@@ -252,9 +278,15 @@ internal static class JobRotationTables
             UseAs(MeikyoShisui, TendoSetsugekka),
             UseAs(OgiNamikiri, KaeshiNamikiri),
             Use(OgiNamikiri),
-            Use(Combo),
+            UseAs(Combo, Combo),
+            UseAs(Combo, Gekko),
+            UseAs(Combo, Kasha),
+            // Under Kaiten the combo turns into circles around the character.
+            UseAs(Combo, Hyosetsu, EnemiesWithin(6f)),
+            UseAs(Combo, Mangetsu, EnemiesWithin(6f)),
+            UseAs(Combo, Oka, EnemiesWithin(6f)),
             UseAs(Chiten, Zanshin),
-            Use(Soten),
+            Use(Soten, SelfLacks(Kaiten), MayLeap),
             Use(Mineuchi, TargetHas(Kuzushi)),
             UseAsOnSelf(Chiten, Chiten, EnemiesWithin(MeleeYalms)),
             UseAsOnSelf(MeikyoShisui, MeikyoShisui, EnemiesWithin(MeleeYalms)),
@@ -279,6 +311,7 @@ internal static class JobRotationTables
         private const uint Enshrouded = 2863;
         private const uint ImmortalSacrifice = 3204;
         private const uint DeathWarrantStatus = 4308;
+        private const uint PerfectioParata = 4309;
 
         public static readonly RotationTable Table = new(0,
         [
@@ -286,6 +319,7 @@ internal static class JobRotationTables
             Use(Communio, SelfStacksAtMost(Enshrouded, 1)),
             Use(Communio, SelfStatusEnding(Enshrouded, EndingSoonSec)),
             Use(Perfectio, TargetHpBelow(0.25f)),
+            Use(Perfectio, SelfStatusEnding(PerfectioParata, EndingSoonSec)),
             UseAs(Combo, CrossReaping),
             UseAs(Combo, VoidReaping),
             Use(PlentifulHarvest, SelfStacksAtLeast(ImmortalSacrifice, 4)),
@@ -320,6 +354,7 @@ internal static class JobRotationTables
             Use(SerpentsTail),
             // Rattling Coil only resets Uncoiled Fury and Snake Scales, so it waits until both have been spent.
             UseOnSelf(RattlingCoil, InCombat, Recasting(UncoiledFury), Recasting(SnakeScales)),
+            UseAsOnSelf(SnakeScales, SnakeScales, InCombat, SelfHpBelow(0.6f), EnemiesWithin(6f)),
             UseAs(Combo, FourthGeneration),
             UseAs(Combo, ThirdGeneration),
             UseAs(Combo, SecondGeneration),
@@ -378,7 +413,7 @@ internal static class JobRotationTables
             Use(Scattergun, SelfLacks(Overheated)),
             Use(BlastCharge),
             UseOnSelf(Analysis, SelfLacks(AnalysisStatus), CanFollowWith(Drill)),
-            Use(Wildfire, SelfHas(Overheated)),
+            UseAs(Wildfire, Wildfire, SelfHas(Overheated)),
             Use(BishopAutoturret),
         ]);
     }
@@ -447,8 +482,8 @@ internal static class JobRotationTables
             UseOnSelf(Burst, EnemiesWithin(6f)),
             UseAs(Fire, HighFireII),
             UseAs(Blizzard, HighBlizzardII),
-            Use(Blizzard),
             Use(Fire),
+            Use(Blizzard),
             Use(Lethargy, TargetLacks(PvpStatuses.Lethargy), TargetLacks(PvpStatuses.Heavy)),
             UseAs(ElementalWeave, WreathOfFireDetonate),
             UseAsOnSelf(ElementalWeave, WreathOfFire, InCombat),
@@ -467,8 +502,8 @@ internal static class JobRotationTables
         private const uint Necrotize = 41483;
         private const uint Deathflare = 41484;
         private const uint BrandOfPurgatory = 41485;
-        private const uint DreadwyrmTrance = 3228;
-        private const uint FirebirdTrance = 3229;
+        private const uint SummonBahamut = 29673;
+        private const uint SummonPhoenix = 29678;
 
         public static readonly RotationTable Table = new(0,
         [
@@ -476,9 +511,9 @@ internal static class JobRotationTables
             Use(MountainBuster, TargetLacks(PvpStatuses.Stun)),
             UseAs(CrimsonCyclone, CrimsonStrike),
             Use(RuinIII),
-            UseAs(Necrotize, Deathflare),
-            UseAs(Necrotize, BrandOfPurgatory),
-            UseAs(Necrotize, Necrotize, SelfLacks(FirebirdTrance), SelfLacks(DreadwyrmTrance)),
+            UseAs(SummonBahamut, Deathflare),
+            UseAs(SummonPhoenix, BrandOfPurgatory),
+            Use(Necrotize),
             UseAs(CrimsonCyclone, CrimsonCyclone, TargetWithin(MeleeYalms)),
             UseOnSelf(RadiantAegis, SelfHpBelow(0.6f)),
         ]);
@@ -497,14 +532,14 @@ internal static class JobRotationTables
 
         public static readonly RotationTable Table = new(0,
         [
-            UseAs(Resolution, Prefulgence),
+            UseAs(Embolden, Prefulgence),
             UseAs(Resolution, Resolution, TargetLacks(PvpStatuses.Silence)),
             Use(EnchantedRiposte),
             UseAs(JoltIII, GrandImpact),
             Use(JoltIII),
-            UseAs(Embolden, ViceOfThorns),
+            UseAs(Forte, ViceOfThorns),
             UseAsOnSelf(Embolden, Embolden, InCombat),
-            UseOnSelf(Forte, SelfHpBelow(0.5f)),
+            UseAsOnSelf(Forte, Forte, SelfHpBelow(0.5f)),
         ]);
     }
 
@@ -528,6 +563,7 @@ internal static class JobRotationTables
             UseAs(MogOfTheAges, RetributionOfTheMadeen),
             UseAs(MogOfTheAges, MogOfTheAges, TargetLacks(PvpStatuses.Silence)),
             UseAs(HolyInWhite, CometInBlack),
+            UseAs(HolyInWhite, HolyInWhite, OnTheMove),
             UseOnSelf(CreatureMotif),
             Use(FireInRed),
             Use(LivingMuse),
@@ -535,7 +571,7 @@ internal static class JobRotationTables
             // on the move and picked back up when the brain lets the character stand and cast.
             UseAsOnSelf(SubtractivePalette, ReleaseSubtractivePalette, OnTheMove),
             UseAsOnSelf(SubtractivePalette, SubtractivePalette, StandingStill),
-            UseOnSelf(TemperaCoat, SelfHpBelow(0.8f)),
+            UseAsOnSelf(TemperaCoat, TemperaCoat, SelfHpBelow(0.8f)),
         ]);
     }
 
@@ -555,7 +591,7 @@ internal static class JobRotationTables
             Use(CureII),
             Use(AfflatusMisery),
             Use(GlareIII),
-            Use(SeraphStrike),
+            Use(SeraphStrike, MayLeap),
             Use(MiracleOfNature),
         ], cleanse: UseOnSelf(Aquaveil));
     }
@@ -614,8 +650,8 @@ internal static class JobRotationTables
             UseAsOnSelf(MinorArcana, LadyOfCrowns, SelfHpBelow(0.6f)),
             UseAsOnSelf(Macrocosmos, Microcosmos, SelfHpBelow(0.6f)),
             Use(Oracle, SelfHas(Divining)),
-            UseAsOnSelf(MinorArcana, MinorArcana),
-            UseAsOnSelf(MinorArcana, LordOfCrowns),
+            UseAsOnSelf(MinorArcana, MinorArcana, EnemiesWithin(20f)),
+            UseAsOnSelf(MinorArcana, LordOfCrowns, EnemiesWithin(20f)),
             UseAs(DoubleCast, DoubleGravity),
             UseAs(DoubleCast, DoubleMalefic),
             UseAsOnSelf(Macrocosmos, Macrocosmos, EnemiesWithin(20f)),
@@ -637,13 +673,14 @@ internal static class JobRotationTables
         private const uint Kardia = 29264;
         private const uint KardiaStatus = 2871;
         private const uint EukrasianDosisIII = 3108;
+        private const uint EukrasiaStatus = 3107;
 
         public static readonly RotationTable Table = new(0,
         [
             UseOnAlly(Kardia, SelfLacks(KardiaStatus)),
             Use(Pneuma),
             Use(PhlegmaIII),
-            UseOnSelf(Eukrasia, InCombat, TargetLacks(EukrasianDosisIII)),
+            UseOnSelf(Eukrasia, InCombat, TargetLacks(EukrasianDosisIII), SelfLacks(EukrasiaStatus)),
             Use(DosisIII),
             Use(Toxikon),
         ]);

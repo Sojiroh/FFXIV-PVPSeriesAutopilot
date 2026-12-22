@@ -4,6 +4,22 @@ namespace AutoPvpSeriesGrind.Core.Util;
 
 internal static class PathTrim
 {
+    private const float DropHeightYalms = 1.5f;
+
+    // vnavmesh always appends the requested target, so on a partial path the last leg leaves the mesh.
+    public static bool TryDropOffMeshTail(List<Vector3> waypoints, float slackYalms)
+    {
+        // A target below the mesh end is kept: dropping off the edge is the only way out of a spawn pen.
+        if (waypoints.Count < 2 || Vector3.Distance(waypoints[^2], waypoints[^1]) <= slackYalms
+            || waypoints[^2].Y - waypoints[^1].Y > DropHeightYalms)
+        {
+            return false;
+        }
+
+        waypoints.RemoveAt(waypoints.Count - 1);
+        return true;
+    }
+
     public static void ShortenTail(List<Vector3> waypoints, float length)
     {
         var remaining = length;

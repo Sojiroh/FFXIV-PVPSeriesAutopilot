@@ -1,3 +1,4 @@
+using AutoPvpSeriesGrind.Core.Game;
 using AutoPvpSeriesGrind.Core.Humanize;
 using AutoPvpSeriesGrind.Core.Util;
 using System.Numerics;
@@ -25,6 +26,8 @@ internal class FrontlineBrain
     private const float StructureMeleeStandoff = 2f;
     private const float StructureRangedStandoff = 12f;
 
+    private static readonly Func<Vector3, Vector3, bool> CanSee = LineOfSight.IsVisible;
+
     private readonly BurstMeter burst = new();
     private readonly CrowdPicker crowdPicker = new();
     private readonly CrowdTracker crowdTracker = new();
@@ -36,7 +39,12 @@ internal class FrontlineBrain
     private bool hurt;
     private ulong lastTargetId;
 
+    public bool OwnsTargeting { get; set; }
+    public TargetingMode Targeting { get; set; } = TargetingMode.Smart;
+    public Func<Vector3, bool>? Reachable { get; set; }
     public bool UnderBurst { get; private set; }
+    // Measured before hazards: a dodge exit a few yalms away must not read as having arrived.
+    public float PlannedTravelYalms { get; private set; }
     public bool CrowdRiding { get; private set; }
     public bool TeamOnTheMove => crowdTracker.Moving;
     protected virtual bool FollowTeamObjectivesOnly => false;
@@ -65,17 +73,20 @@ internal class FrontlineBrain
         lastTargetId = 0;
         UnderBurst = false;
         CrowdRiding = false;
+        PlannedTravelYalms = 0f;
     }
+
+    public void ObserveHp(float hp) => UnderBurst = burst.DropPerSecond(hp) >= profile.BurstDropPerSec;
 
     public MovePlan Decide(PvpSnapshot snapshot)
     {
         var plan = ChoosePlan(snapshot);
-        return HazardAvoidance.Apply(snapshot, in plan);
+        PlannedTravelYalms = VectorMath.HorizontalDistance(snapshot.Self, plan.Destination);
+        return HazardAvoidance.Apply(snapshot, in plan, Reachable);
     }
 
     private MovePlan ChoosePlan(PvpSnapshot snapshot)
     {
-        UnderBurst = burst.DropPerSecond(snapshot.SelfHp) >= profile.BurstDropPerSec;
         UpdateHurt(snapshot);
 
         var cluster = crowdPicker.Pick(snapshot, crowdTracker.Position, Environment.TickCount64);
@@ -85,20 +96,19 @@ internal class FrontlineBrain
         }
         else
         {
-            crowdTracker.Stall();
+            crowdTracker.Reset();
         }
         CrowdRiding = cluster is { IsRiding: true };
 
         var target = ChooseTarget(snapshot);
         if (crowdTracker.Position is not { } crowd)
         {
-            return new MovePlan(MoveKind.Hold, snapshot.Self, snapshot.Self, HoldStopRange, Sprint: false, "waiting for the team",
-                Pursue: false, Posture.Hold, target?.Id ?? 0);
+            return WithoutTeam(snapshot, target?.Id ?? 0);
         }
 
         var structure = target is null
             ? TargetScoring.TeamObjective(snapshot, crowd, StructureCrowdReachYalms, profile.EngageRange)
-              ?? (FollowTeamObjectivesOnly ? null : TargetScoring.NearestStructure(snapshot, snapshot.Self, profile.EngageRange))
+              ?? (FollowTeamObjectivesOnly ? null : NearestStructureByCrowd(snapshot, crowd))
             : null;
         var targetId = target?.Id ?? structure?.Id ?? 0;
         var forward = FormationAxis(snapshot, crowd);
@@ -116,7 +126,7 @@ internal class FrontlineBrain
 
         if (hurt)
         {
-            var safe = Settle(snapshot, crowd + lead - forward * profile.RetreatOffset + right * slot.X);
+            var safe = Settle(snapshot, crowd + RetreatFromCrowd(lead - forward * profile.RetreatOffset + right * slot.X));
             return new MovePlan(MoveKind.Retreat, safe, crowd, HoldStopRange, Sprint: true, $"hurt hp={snapshot.SelfHp:P0}, behind the team",
                 Pursue: false, Posture.Retreat, targetId);
         }
@@ -136,6 +146,30 @@ internal class FrontlineBrain
         }
         return new MovePlan(MoveKind.Hold, Settle(snapshot, station), crowd, HoldStopRange, Sprint: false, reason, Pursue: false, Posture.Hold, targetId);
     }
+
+    private MovePlan WithoutTeam(PvpSnapshot snapshot, ulong targetId)
+    {
+        if (crowdPicker.Base is { } home && VectorMath.HorizontalDistance(snapshot.Self, home) > TravelStopRange)
+        {
+            return new MovePlan(MoveKind.Engage, home, home, TravelStopRange, Sprint: true, "no team left, back to base",
+                Pursue: false, Posture.Regroup, targetId);
+        }
+        return new MovePlan(MoveKind.Hold, snapshot.Self, snapshot.Self, HoldStopRange, Sprint: false, "waiting for the team",
+            Pursue: false, Posture.Hold, targetId);
+    }
+
+    // The sideways slot adds to the fall-back distance; past the regroup line retreat and rejoin would alternate.
+    private Vector3 RetreatFromCrowd(Vector3 offset)
+    {
+        var reach = profile.RegroupDistance - CustomFrontlineProfile.RetreatMarginYalms;
+        var length = VectorMath.HorizontalDistance(offset, Vector3.Zero);
+        return length > reach ? offset * (reach / length) : offset;
+    }
+
+    // A structure the regroup check would call us back from makes a melee bounce between it and the team.
+    private PvpStructure? NearestStructureByCrowd(PvpSnapshot snapshot, Vector3 crowd)
+        => TargetScoring.NearestStructure(snapshot, snapshot.Self, profile.EngageRange, crowd,
+            profile.RegroupDistance - StructureMeleeStandoff);
 
     private Vector2 FormationSlot(bool backline)
     {
@@ -205,7 +239,13 @@ internal class FrontlineBrain
 
     private PvpActor? ChooseTarget(PvpSnapshot snapshot)
     {
-        var best = TargetScoring.Best(snapshot, profile.EngageRange, lastTargetId);
+        if (!OwnsTargeting && snapshot.CurrentTarget is { CanAttack: true } current)
+        {
+            return current;
+        }
+        var best = Targeting == TargetingMode.LowestHp
+            ? TargetScoring.LowestHp(snapshot, profile.EngageRange, CanSee)
+            : TargetScoring.Best(snapshot, profile.EngageRange, lastTargetId, CanSee);
         lastTargetId = best?.Id ?? 0;
         return best;
     }

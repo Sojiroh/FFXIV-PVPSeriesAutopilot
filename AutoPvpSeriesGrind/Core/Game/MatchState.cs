@@ -15,6 +15,7 @@ namespace AutoPvpSeriesGrind.Core.Game;
 internal static class MatchState
 {
     private const uint UnownedObjectId = 0xE0000000;
+    private static readonly uint[] GuardStatuses = [PvpStatuses.Guard, PvpStatuses.WeakenedGuard];
 
     public static bool InPvpArea()
         => PvpTerritory.Current() is not null || Svc.Condition[ConditionFlag.PvPDisplayActive];
@@ -41,6 +42,11 @@ internal static class MatchState
         => Svc.Objects.LocalPlayer is { IsCasting: true } me
         && (me.CastActionType == (byte)ActionType.Mount
             || (me.CastActionType == (byte)ActionType.GeneralAction && me.CastActionId == GeneralActions.MountRoulette));
+
+    public static bool LocalIsWalkCasting()
+        => Svc.Objects.LocalPlayer is { IsCasting: true } me
+        && me.CastActionType == (byte)ActionType.Action
+        && Array.IndexOf(PvpActions.WalkCasts, me.CastActionId) >= 0;
 
     public static bool HasStatus(uint statusId)
         => Svc.Objects.LocalPlayer is { } localPlayer && HasStatus(localPlayer, statusId);
@@ -117,7 +123,7 @@ internal static class MatchState
         }
     }
 
-    private static float SelfHpFraction()
+    public static float SelfHpFraction()
     {
         var localPlayer = Svc.Objects.LocalPlayer;
         if (localPlayer is null)
@@ -187,6 +193,7 @@ internal static class MatchState
             if (gameObject is not IPlayerCharacter playerCharacter || playerCharacter.CurrentHp == 0)
             {
                 Telegraphs.CollectNonPlayerCast(gameObject, hazards);
+                Telegraphs.CollectPlacedZone(gameObject, hazards);
                 CollectStructure(gameObject, structures);
                 continue;
             }
@@ -216,7 +223,6 @@ internal static class MatchState
             }
         }
 
-        Telegraphs.CollectPlacedZones(hazards);
         CountStructureVotes(structures, allies);
         return new ClassifiedPlayers(enemies, allies, hazards, structures, enemySum, focusCount, currentTarget);
     }
@@ -283,7 +289,7 @@ internal static class MatchState
             Position: playerCharacter.Position,
             Hp: HpFraction(playerCharacter.CurrentHp, playerCharacter.MaxHp),
             Role: RoleFromByte(roleByte),
-            HasGuard: HasStatus(playerCharacter, PvpStatuses.Guard),
+            HasGuard: HasAnyStatus(playerCharacter, GuardStatuses),
             IsCasting: playerCharacter.IsCasting,
             IsMounted: playerCharacter.CurrentMount is not null,
             TargetId: playerCharacter.TargetObjectId,

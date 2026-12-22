@@ -1,5 +1,6 @@
 using AutoPvpSeriesGrind.Core.Combat;
 using AutoPvpSeriesGrind.Core.Game;
+using AutoPvpSeriesGrind.Core.Util;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -13,7 +14,9 @@ internal sealed class PvpRotationDriver
 {
     private const int GuardUnderBurstFocusCount = 2;
     private const float ElixirSafeDistanceYalms = 25f;
+    private const long ElixirRetryMs = 6000; // 4.5s cast plus settling time
     private const long MinTimeAliveMs = 5000;
+    private const float DashFacingMinDot = 0.8f;
     private const float WeaveMinGcdRemainingSec = 0.7f;
     private const float GcdQueueWindowSec = 0.4f;
     private const float GapCloseMinYalms = 8f;
@@ -21,6 +24,7 @@ internal sealed class PvpRotationDriver
     private const float EscapeTriggerYalms = 8f;
     private const float AllyDashMinYalms = 8f;
     private const float AllyDashMaxYalms = 25f;
+    private const float DestinationOnCrystalYalms = 5f;
 
     private static readonly RuleCondition[] NoConditions = [];
 
@@ -29,6 +33,8 @@ internal sealed class PvpRotationDriver
         IBattleChara? Enemy,
         PvpSnapshot Snapshot,
         bool MayStandStill,
+        Posture Posture,
+        Vector3 MoveDestination,
         float AllySupportHp,
         float GcdRemaining,
         byte GcdCooldownGroup,
@@ -38,7 +44,9 @@ internal sealed class PvpRotationDriver
     private PvpJobKit? kit;
     private RotationTable? table;
     private MovementKit movement;
+    private uint fillerId;
     private long aliveSinceMs;
+    private long elixirStartedAtMs;
     private uint lastUsedActionId;
 
     public void Configure(in RotationSettings rotationSettings) => settings = rotationSettings;
@@ -46,18 +54,14 @@ internal sealed class PvpRotationDriver
     public void OnAlive()
     {
         aliveSinceMs = Environment.TickCount64;
+        elixirStartedAtMs = 0;
         lastUsedActionId = 0;
     }
 
     public RotationOutcome Tick(PvpSnapshot snapshot, ulong preferredTargetId, bool underBurst, Posture posture, Vector3 moveDestination, Action holdStill)
     {
-        if (Svc.Objects.LocalPlayer is not { } self || ActionOps.AnimationLocked || Svc.Condition[ConditionFlag.PilotingMech])
+        if (Svc.Objects.LocalPlayer is not { } self || self.IsCasting || ActionOps.AnimationLocked || Svc.Condition[ConditionFlag.PilotingMech])
         {
-            return RotationOutcome.None;
-        }
-        if (self.IsCasting)
-        {
-            CancelWastedCast(self);
             return RotationOutcome.None;
         }
 
@@ -90,10 +94,10 @@ internal sealed class PvpRotationDriver
         var gcdReady = gcdRemaining <= GcdQueueWindowSec && !ActionOps.HasQueuedAction;
         var canWeave = gcdRemaining >= WeaveMinGcdRemainingSec;
         var mayStandStill = posture is Posture.Hold or Posture.Push or Posture.Stage;
-        var context = new RuleContext(self, ResolveEnemy(preferredTargetId, snapshot), snapshot, mayStandStill, settings.AllySupportHp,
-            gcdRemaining, currentKit.GcdCooldownGroup, holdStill);
+        var context = new RuleContext(self, ResolveEnemy(preferredTargetId, snapshot, posture), snapshot, mayStandStill, posture,
+            moveDestination, settings.AllySupportHp, gcdRemaining, currentKit.GcdCooldownGroup, holdStill);
 
-        if (TryEscape(in context, posture, moveDestination))
+        if (TryEscape(in context))
         {
             return RotationOutcome.Instant;
         }
@@ -101,17 +105,37 @@ internal sealed class PvpRotationDriver
         {
             return RotationOutcome.None;
         }
-        if (canWeave && TryGapClose(in context, posture))
+        // Checked here so a paused job also never dashes out of the effect it just set up.
+        if (table is { PauseWhileSelfHas: not 0 } && MatchState.HasStatus(self, table.PauseWhileSelfHas))
+        {
+            return RotationOutcome.None;
+        }
+        if (canWeave && TryGapClose(in context))
         {
             return RotationOutcome.Instant;
         }
 
-        return RunRotation(currentKit, in context, gcdReady);
+        var outcome = RunRotation(currentKit, in context, gcdReady);
+        // Any action ends PvP Sprint, so a team falling back does not swap to whoever stands next to it.
+        if (outcome == RotationOutcome.None && posture is not (Posture.Retreat or Posture.Regroup) && fillerId != 0 && context.Enemy is { } preferred
+            && !ActionOps.InRangeAndSight(fillerId, preferred) && EnemyInFillerReach(snapshot) is { } reachable)
+        {
+            var fallback = context with { Enemy = reachable };
+            outcome = RunRotation(currentKit, in fallback, gcdReady);
+        }
+        // A melee out of reach has an idle GCD, so it never gets the weave window above to dash in.
+        if (outcome == RotationOutcome.None && gcdRemaining <= 0f && TryGapClose(in context))
+        {
+            return RotationOutcome.Instant;
+        }
+
+        return outcome;
     }
 
-    private static void CancelWastedCast(IPlayerCharacter self)
+    public static void CancelWastedCast()
     {
-        if (Svc.Objects.SearchById(self.CastTargetObjectId) is not IBattleChara castTarget
+        if (Svc.Objects.LocalPlayer is not { IsCasting: true } self
+            || Svc.Objects.SearchById(self.CastTargetObjectId) is not IBattleChara castTarget
             || castTarget.GameObjectId == self.GameObjectId
             || !MatchState.IsEnemyPlayer(castTarget))
         {
@@ -131,9 +155,9 @@ internal sealed class PvpRotationDriver
         RunLog.Debug(dead ? "cast cancelled, target died" : "cast cancelled, target became immune");
     }
 
-    private bool TryEscape(in RuleContext context, Posture posture, Vector3 moveDestination)
+    private bool TryEscape(in RuleContext context)
     {
-        if (posture is not (Posture.Retreat or Posture.Regroup or Posture.Reposition))
+        if (context.Posture is not (Posture.Retreat or Posture.Regroup or Posture.Reposition))
         {
             return false;
         }
@@ -142,21 +166,18 @@ internal sealed class PvpRotationDriver
             return false;
         }
 
-        if (NearestAlly(context.Snapshot) is { } ally)
+        if (movement.AllyDashes.Length > 0 && EscapeAlly(context.Snapshot, context.MoveDestination) is { } ally
+            && TryDashToward(movement.AllyDashes, ally, in context))
         {
-            var allyDistance = Vector3.Distance(context.Self.Position, ally.Position);
-            if (allyDistance >= AllyDashMinYalms && allyDistance <= AllyDashMaxYalms && TryDashToward(movement.AllyDashes, ally, in context))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return TryDashForward(movement.ForwardDashes, moveDestination, in context);
+        return TryDashForward(movement.ForwardDashes, context.MoveDestination, in context);
     }
 
-    private bool TryGapClose(in RuleContext context, Posture posture)
+    private bool TryGapClose(in RuleContext context)
     {
-        if (posture != Posture.Push || context.Enemy is not { } enemy)
+        if (context.Posture != Posture.Push || context.Enemy is not { } enemy)
         {
             return false;
         }
@@ -166,9 +187,21 @@ internal sealed class PvpRotationDriver
         {
             return false;
         }
+        if (LeapLeavesCrystal(in context, enemy.Position))
+        {
+            return false;
+        }
 
         return TryDashToward(movement.GapClosers, enemy, in context) || TryDashForward(movement.ForwardDashes, enemy.Position, in context);
     }
+
+    // Only a destination on the crystal is worth keeping; a standoff spot or a chase may be leapt away from, and a
+    // leap that lands on the crystal leaves nothing behind.
+    private static bool LeapLeavesCrystal(in RuleContext context, Vector3 enemyPosition)
+        => context.Snapshot.Objective is { } crystal
+           && VectorMath.HorizontalDistance(crystal, context.MoveDestination) <= DestinationOnCrystalYalms
+           && VectorMath.HorizontalDistance(crystal, enemyPosition) > DestinationOnCrystalYalms
+           && Vector3.Distance(enemyPosition, context.MoveDestination) > Vector3.Distance(context.Self.Position, context.MoveDestination);
 
     private bool TryDashToward(uint[] dashes, IGameObject target, in RuleContext context)
     {
@@ -207,10 +240,13 @@ internal sealed class PvpRotationDriver
             return false;
         }
 
+        // Self-targeted dashes go where the character faces, not where we want to end up.
+        var facingThere = MatchState.PlayerFacing() is { } facing
+                          && Vector3.Dot(facing, Vector3.Normalize(new Vector3(direction.X, 0f, direction.Z))) >= DashFacingMinDot;
         for (var dashIndex = 0; dashIndex < dashes.Length; dashIndex++)
         {
             var actionId = dashes[dashIndex];
-            if (!PvpActionCatalog.TryGetInfo(actionId, out var info) || !ActionOps.IsReady(actionId))
+            if (!PvpActionCatalog.TryGetInfo(actionId, out var info) || !ActionOps.IsReady(actionId) || (!info.TargetArea && !facingThere))
             {
                 continue;
             }
@@ -236,19 +272,31 @@ internal sealed class PvpRotationDriver
             kit = PvpActionCatalog.For((Job)jobId);
             table = JobRotationTables.TryGet(jobId, out var jobTable) ? jobTable : null;
             movement = MovementAssist.TryGet(jobId, out var movementKit) ? movementKit : new MovementKit([], [], []);
+            fillerId = LongestFillerId(kit.Buttons);
         }
         return kit;
+    }
+
+    private static uint LongestFillerId(PvpActionInfo[] buttons)
+    {
+        var longestId = 0u;
+        var longestRange = 0;
+        for (var buttonIndex = 0; buttonIndex < buttons.Length; buttonIndex++)
+        {
+            var button = buttons[buttonIndex];
+            if (button.Slot == PvpActionSlot.FillerGcd && button.TargetsHostile && button.Range > longestRange)
+            {
+                longestRange = button.Range;
+                longestId = button.Id;
+            }
+        }
+        return longestId;
     }
 
     // The role action goes first in each phase: its rules only let it through when it pays off (Smite on a low enemy,
     // Bloodbath when hurt), and Comet is a caster's strongest GCD.
     private RotationOutcome RunRotation(PvpJobKit currentKit, in RuleContext context, bool gcdReady)
     {
-        if (table is { PauseWhileSelfHas: not 0 } && MatchState.HasStatus(context.Self, table.PauseWhileSelfHas))
-        {
-            return RotationOutcome.None;
-        }
-
         var roleRules = RoleActionRules.For(ActionOps.Adjusted(PvpActions.RoleAction));
         if (gcdReady && (TryRules(roleRules, in context, wantGcd: true, out var outcome) || TryJob(currentKit, in context, wantGcd: true, out outcome)))
         {
@@ -320,9 +368,21 @@ internal sealed class PvpRotationDriver
         {
             return false;
         }
-        if (!InRange(in info, adjustedId, target, context.Self) || !IsReadyOrQueueable(in info, adjustedId, in context))
+        if (!InRange(in info, adjustedId, target, context.Self))
         {
             return false;
+        }
+        if (!ActionOps.IsReady(adjustedId))
+        {
+            if (!DueWithGcd(in info, adjustedId, in context))
+            {
+                return false;
+            }
+            // UseActionLocation does not queue: hold the GCD for a ground cast instead of queueing a filler over it.
+            if (info.TargetArea)
+            {
+                return true;
+            }
         }
 
         if (info.HasCastTime)
@@ -344,23 +404,35 @@ internal sealed class PvpRotationDriver
         return true;
     }
 
-    private static bool IsReadyOrQueueable(in PvpActionInfo info, uint adjustedId, in RuleContext context)
+    // Only the global cooldown still running. Cooldown GCDs keep their own primary group and carry the global one as
+    // their additional group, and IsReadyIgnoringRecast ignores both, so their own recast is checked here.
+    private static bool DueWithGcd(in PvpActionInfo info, uint adjustedId, in RuleContext context)
     {
-        if (ActionOps.IsReady(adjustedId))
+        if (!info.IsGcd || context.GcdRemaining <= 0f || context.GcdRemaining > GcdQueueWindowSec)
         {
-            return true;
+            return false;
+        }
+        if (info.CooldownGroup != context.GcdCooldownGroup)
+        {
+            if (info.AdditionalCooldownGroup != context.GcdCooldownGroup)
+            {
+                return false;
+            }
+            var ownRecastDone = info.HasCharges
+                ? ActionOps.CurrentCharges(adjustedId) >= 1
+                : ActionOps.RecastRemainingSeconds(info.CooldownGroup) <= 0f;
+            if (!ownRecastDone)
+            {
+                return false;
+            }
         }
 
-        var plainGcdInWindow = info.IsGcd
-                               && info.CooldownGroup == context.GcdCooldownGroup
-                               && context.GcdRemaining > 0f
-                               && context.GcdRemaining <= GcdQueueWindowSec;
-        return plainGcdInWindow && ActionOps.IsReadyIgnoringRecast(adjustedId);
+        return ActionOps.IsReadyIgnoringRecast(adjustedId);
     }
 
     private static bool WastedOnImmunity(in PvpActionInfo info, uint adjustedId, IGameObject target, IPlayerCharacter self)
     {
-        if (!info.TargetsHostile || target is not IBattleChara enemy || enemy.GameObjectId == self.GameObjectId)
+        if ((!info.TargetsHostile && !info.TargetArea) || target is not IBattleChara enemy || enemy.GameObjectId == self.GameObjectId)
         {
             return false;
         }
@@ -450,6 +522,9 @@ internal sealed class PvpRotationDriver
                 return context.MayStandStill;
             case RuleWhen.OnTheMove:
                 return !context.MayStandStill;
+            // Not while staging: leaping from there into the group is what staging holds back from.
+            case RuleWhen.MayLeap:
+                return context.Posture is Posture.Hold or Posture.Push && enemy is not null && !LeapLeavesCrystal(in context, enemy.Position);
             case RuleWhen.EnemyInReachBelow:
                 return WeakestEnemyIdWithin(snapshot, condition.Value, ReachOf(adjustedId)) != 0;
             default:
@@ -540,7 +615,7 @@ internal sealed class PvpRotationDriver
             return false;
         }
 
-        var critical = snapshot.SelfHp <= settings.GuardHp;
+        var critical = snapshot.SelfHp <= settings.GuardHp && snapshot.NearestEnemyDistance <= ElixirSafeDistanceYalms;
         var burstFocused = settings.GuardOnBurst && underBurst && snapshot.SelfHp <= settings.GuardOnBurstHp && snapshot.FocusCount >= GuardUnderBurstFocusCount;
         if (!critical && !burstFocused)
         {
@@ -562,7 +637,7 @@ internal sealed class PvpRotationDriver
 
     private bool TryElixir(IPlayerCharacter self, PvpSnapshot snapshot, long aliveMs, Action holdStill)
     {
-        if (aliveMs < MinTimeAliveMs || lastUsedActionId == PvpActions.StandardIssueElixir)
+        if (aliveMs < MinTimeAliveMs || Environment.TickCount64 - elixirStartedAtMs < ElixirRetryMs)
         {
             return false;
         }
@@ -583,7 +658,13 @@ internal sealed class PvpRotationDriver
         }
 
         holdStill();
-        return UseOnSelf(self, PvpActions.StandardIssueElixir, "Standard-issue Elixir");
+        if (!UseOnSelf(self, PvpActions.StandardIssueElixir, "Standard-issue Elixir"))
+        {
+            return false;
+        }
+
+        elixirStartedAtMs = Environment.TickCount64;
+        return true;
     }
 
     private bool UseOnSelf(IPlayerCharacter self, uint actionId, string label)
@@ -652,11 +733,56 @@ internal sealed class PvpRotationDriver
         return nearestId == 0 ? null : Svc.Objects.SearchById(nearestId);
     }
 
-    private static IBattleChara? ResolveEnemy(ulong preferredTargetId, PvpSnapshot snapshot)
+    private static IGameObject? EscapeAlly(PvpSnapshot snapshot, Vector3 destination)
     {
-        var targetId = preferredTargetId != 0 ? preferredTargetId : NearestEnemyId(snapshot);
+        var bestId = 0UL;
+        var bestDistance = Vector3.Distance(snapshot.Self, destination);
+        for (var allyIndex = 0; allyIndex < snapshot.Allies.Count; allyIndex++)
+        {
+            var ally = snapshot.Allies[allyIndex];
+            if (ally.DistanceToSelf < AllyDashMinYalms || ally.DistanceToSelf > AllyDashMaxYalms)
+            {
+                continue;
+            }
+            var distance = Vector3.Distance(ally.Position, destination);
+            if (distance < bestDistance && PvpSnapshot.CountWithin(snapshot.Enemies, ally.Position, EscapeTriggerYalms) == 0)
+            {
+                bestDistance = distance;
+                bestId = ally.Id;
+            }
+        }
+        return bestId == 0 ? null : Svc.Objects.SearchById(bestId);
+    }
+
+    private static IBattleChara? ResolveEnemy(ulong preferredTargetId, PvpSnapshot snapshot, Posture posture)
+    {
+        var targetId = preferredTargetId;
+        // Any action ends PvP Sprint, so a fleeing character does not go looking for something to hit.
+        if (targetId == 0 && posture is not (Posture.Retreat or Posture.Regroup))
+        {
+            targetId = NearestEnemyId(snapshot);
+        }
         var enemy = targetId == 0 ? null : Svc.Objects.SearchById(targetId) as IBattleChara;
         return enemy is not null && !MatchState.ShouldAvoidOffense(enemy) && MatchState.IsEnemyPlayer(enemy) ? enemy : null;
+    }
+
+    private IBattleChara? EnemyInFillerReach(PvpSnapshot snapshot)
+    {
+        IBattleChara? nearest = null;
+        var nearestDistance = float.MaxValue;
+        for (var enemyIndex = 0; enemyIndex < snapshot.Enemies.Count; enemyIndex++)
+        {
+            var enemy = snapshot.Enemies[enemyIndex];
+            if (enemy.CanAttack && enemy.DistanceToSelf < nearestDistance
+                && Svc.Objects.SearchById(enemy.Id) is IBattleChara chara
+                && !MatchState.HasAnyStatus(chara, PvpStatuses.DamageImmunities)
+                && ActionOps.InRangeAndSight(fillerId, chara))
+            {
+                nearest = chara;
+                nearestDistance = enemy.DistanceToSelf;
+            }
+        }
+        return nearest;
     }
 
     private static ulong NearestEnemyId(PvpSnapshot snapshot)

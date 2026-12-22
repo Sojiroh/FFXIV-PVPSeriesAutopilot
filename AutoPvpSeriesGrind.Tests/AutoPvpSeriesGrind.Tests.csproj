@@ -35,7 +35,22 @@
     <Compile Include="../AutoPvpSeriesGrind/Core/Combat/MovePlan.cs" Link="Source/MovePlan.cs" />
     <Compile Include="../AutoPvpSeriesGrind/Core/Combat/TargetScoring.cs" Link="Source/TargetScoring.cs" />
     <Compile Include="../AutoPvpSeriesGrind/Core/Combat/CrowdPicker.cs" Link="Source/CrowdPicker.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/PvpBrain.cs" Link="Source/PvpBrain.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/StrategyProfile.cs" Link="Source/StrategyProfile.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/CustomStrategyProfile.cs" Link="Source/CustomStrategyProfile.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/PvpStrategy.cs" Link="Source/PvpStrategy.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/BurstMeter.cs" Link="Source/BurstMeter.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/CrystalEscort.cs" Link="Source/CrystalEscort.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/Spacing.cs" Link="Source/Spacing.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Combat/TargetingMode.cs" Link="Source/TargetingMode.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Humanize/DriftingSlot.cs" Link="Source/DriftingSlot.cs" />
     <Compile Include="../AutoPvpSeriesGrind/Core/Util/VectorMath.cs" Link="Source/VectorMath.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Util/PathTrim.cs" Link="Source/PathTrim.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Util/HumanTiming.cs" Link="Source/HumanTiming.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Humanize/RouteShaper.cs" Link="Source/RouteShaper.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/Humanize/Persona.cs" Link="Source/Persona.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/HumanizeLevel.cs" Link="Source/HumanizeLevel.cs" />
+    <Compile Include="../AutoPvpSeriesGrind/Core/LimitBreak/HpTracker.cs" Link="Source/HpTracker.cs" />
     <Compile Include="../AutoPvpSeriesGrind/Core/Localization/L.cs" Link="Source/L.cs" />
     <Compile Include="../AutoPvpSeriesGrind/Core/Localization/LocString.cs" Link="Source/LocString.cs" />
   </ItemGroup>

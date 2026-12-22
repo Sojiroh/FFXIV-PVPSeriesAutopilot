@@ -46,12 +46,15 @@ internal static unsafe class ActionOps
         return MathF.Max(0f, detail->Total - detail->Elapsed);
     }
 
+    public static bool IsRecastActive(uint actionId)
+        => ActionManager.Instance()->IsRecastTimerActive(ActionType.Action, actionId);
+
     public static uint CurrentCharges(uint actionId) => ActionManager.Instance()->GetCurrentCharges(actionId);
 
     public static void UseAction(uint actionId)
         => ActionManager.Instance()->UseAction(ActionType.Action, actionId);
 
-    public static void UseGeneralAction(uint generalActionId)
+    public static bool UseGeneralAction(uint generalActionId)
         => ActionManager.Instance()->UseAction(ActionType.GeneralAction, generalActionId);
 
     public static bool UseAction(uint actionId, ulong targetId)

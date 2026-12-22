@@ -1,4 +1,5 @@
 using AutoPvpSeriesGrind.Core.Humanize;
+using AutoPvpSeriesGrind.Core.Util;
 using System.Numerics;
 
 namespace AutoPvpSeriesGrind.Core.Combat;
@@ -10,7 +11,13 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     private const float RepositionStopRange = 1.5f;
     private const float BacklineStopRange = 2f;
     private const float StageLead = 5f;          // yalms ahead of the team toward the point while staging
-    private const float MinVectorSq = 0.01f;     // below this a direction vector is treated as degenerate
+    private const float StageThreatMarginYalms = 2f; // staging sits this far outside threat range, not on its edge
+    private const float MinStandoffLineYalms = 5f;   // own-side weight that steadies a short, swinging line to the enemies
+    private const float HoldTargetRangeYalms = 22f;  // ranged hold stations stay within casting reach of the target
+    private const float SettledPullYalms = 5f;
+    private const float PushEnterSlack = 0.25f;  // force this far below PushAdvantage still starts a push
+    private const float PushLeaveSlack = 0.75f;  // and this far below still keeps one going
+    private const float KillPushHp = 0.3f;
     private const float PursuitSprintGap = 8f;
     private const int SoloFeedEnemies = 2;        // alone (no ally nearby) vs this many = a feed, never solo it
     private const float AllyBlendMinDot = -0.15f; // below this the team is behind the enemy line; flee to spawn instead
@@ -19,9 +26,13 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     private const float EnemyBaseAvoidRadius = 25f; // defensive moves never resolve this close to the enemy spawn gate
     private const float MeleeFocusBump = 0.5f;    // a melee in your face commits harder than a ranged poke
     private const long MinDwellMs = 700;          // hold a defensive stance this long before relaxing it (anti-thrash)
-    private const float CrystalRideHeadStart = 8f;   // ride a free point only with this much travel lead over the nearest enemy
+    private const float CrystalRideHeadStart = 8f;   // losing locally, ride only with this much travel lead over the nearest enemy
     private const float CrystalRideEscortSlack = 8f; // or with the ally cluster arriving within this many yalms of you
+    private const float RideStartClearYalms = 12f;   // no enemy this close to the crystal before stepping onto it
+    private const float RideKeepClearYalms = 10f;    // once riding, only an enemy this close pushes us off
+    private const float OnCrystalYalms = 5f;
     private const int StagePointDeficit = 2;          // allies on the point outmanned by this many = stage, don't trickle in
+    private const float StageHpMargin = 0.5f;         // enemy HP must outweigh ours by this, or even numbers flicker
     private const float MinFanRadius = 1f;            // closer than this the blocker is vertical; swinging sideways won't help
     private const int EscapeCandidateCount = 12;
     private const float EscapeThreatScale = 30f;      // yalm-equivalent pressure of one enemy at point-blank
@@ -32,7 +43,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     private const float ThreatMeleeBump = 0.5f;
     private const float TeamAdvantageForceWeight = 0.5f; // each net dead enemy counts as half a fighter on our side
     private const float DegToRad = MathF.PI / 180f;
-    private const float LowestHpRangeYalms = 25f;
+    private const float AttackRangeYalms = 25f;
     private const float HoldDriftYalmsPerSec = 0.5f;
     private const int HoldSlotMinMs = 3500;
     private const int HoldSlotMaxMs = 9000;
@@ -55,6 +66,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
 
     private readonly HashSet<ulong> allyRoster = [];
     private readonly HashSet<ulong> enemyRoster = [];
+    private readonly List<PvpActor> targetPool = [];
     private StrategyProfile baseProfile = StrategyProfile.For(strategy);
     private StrategyProfile profile = StrategyProfile.For(strategy);
     private bool roleOverlayEnabled = strategy != PvpStrategy.Custom;
@@ -65,6 +77,8 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     private Persona persona = Persona.Neutral;
     private Vector3? enemyBase;
     private bool retreating;
+    private bool pushing;
+    private bool riding;
     private Stance committedStance = Stance.Engage;
     private long committedAtMs;
     private ulong lastTargetId;
@@ -105,23 +119,33 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     {
         allyRoster.Clear();
         enemyRoster.Clear();
+        OnDeath();
+    }
+
+    // The rosters survive dying: they are how the dead are counted, and a teammate still down stays down.
+    public void OnDeath()
+    {
         burst.Reset();
         escort.Reset();
         holdSlot.Reset();
         enemyBase = null;
         retreating = false;
+        pushing = false;
+        riding = false;
         committedStance = Stance.Engage;
         committedAtMs = 0;
         lastTargetId = 0;
         UnderBurst = false;
     }
 
-    public MovePlan Decide(PvpSnapshot snapshot, Vector3 safeAnchor, Vector3? enemyBasePosition = null)
+    // Fed every live tick, casting ones included: a gap in the samples hides the damage taken during it.
+    public void ObserveHp(float hp) => UnderBurst = burst.DropPerSecond(hp) >= profile.BurstDropPerSec;
+
+    public MovePlan Decide(PvpSnapshot snapshot, Vector3 safeAnchor, Vector3? enemyBasePosition = null, bool overtime = false)
     {
         enemyBase = enemyBasePosition;
         ApplyRole(snapshot.SelfRole);
-        var bursting = burst.DropPerSecond(snapshot.SelfHp) >= profile.BurstDropPerSec;
-        UnderBurst = bursting;
+        var bursting = UnderBurst;
 
         var focal = FocalPoint(snapshot);
 
@@ -130,7 +154,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         var headcountForce = (1 + alliesNear) - enemiesNear;
         var teamAdvantage = TeamAdvantage(snapshot);
         var effectiveForce = WeightedForce(snapshot) + teamAdvantage * TeamAdvantageForceWeight;
-        var isolated = alliesNear == 0;
+        pushing = effectiveForce >= profile.PushAdvantage - (pushing ? PushLeaveSlack : PushEnterSlack);
 
         var enemiesAtPoint = PvpSnapshot.CountWithin(snapshot.Enemies, focal, profile.EngageRadius);
         var alliesAtPoint = PvpSnapshot.CountWithin(snapshot.Allies, focal, profile.EngageRadius);
@@ -154,20 +178,28 @@ internal sealed class PvpBrain(PvpStrategy strategy)
             retreating = false;
         }
 
-        var desired = ChooseStance(effectiveForce, isolated, enemiesNear, enemiesAtPoint, alliesAtPoint, focus, bursting,
-            snapshot.AllyCluster is not null);
+        var desired = ChooseStance(snapshot, focal, effectiveForce, alliesNear, enemiesNear, enemiesAtPoint, alliesAtPoint,
+            focus, bursting, overtime);
         var stance = ApplyDwell(desired);
+        if (stance != Stance.Engage)
+        {
+            riding = false;
+        }
+        // Retreat and Regroup sprint, and any attack ends PvP Sprint, so those two carry no target.
+        var target = stance is Stance.Retreat or Stance.Regroup ? null : SelectTarget(snapshot, focal);
+        var targetId = target?.Id ?? 0;
 
         var advantageTag = TeamAdvantageTag(teamAdvantage);
         var plan = stance switch
         {
             Stance.Retreat => FallBack(snapshot, safeAnchor, Posture.Retreat, $"retreat hp={snapshot.SelfHp:P0} focus={snapshot.FocusCount}"),
             Stance.Regroup => FallBack(snapshot, safeAnchor, Posture.Regroup, $"regroup {1 + alliesNear}v{enemiesNear} on you{advantageTag}"),
-            Stance.Reposition => Reposition(snapshot, bursting, $"focused x{snapshot.FocusCount}, reposition"),
-            Stance.Stage => Stage(snapshot, focal, $"staging {1 + alliesNear}v{enemiesNear}, wait for team{advantageTag}"),
-            _ => Engage(snapshot, focal, alliesNear, enemiesNear, effectiveForce, advantageTag),
+            Stance.Reposition => Reposition(snapshot, bursting, $"focused x{snapshot.FocusCount}, reposition") with { TargetId = targetId },
+            Stance.Stage => Stage(snapshot, focal, $"staging {1 + alliesNear}v{enemiesNear}, wait for team{advantageTag}")
+                with { TargetId = targetId },
+            _ => Engage(snapshot, focal, target, alliesNear, enemiesNear, effectiveForce, advantageTag, overtime),
         };
-        return HazardAvoidance.Apply(snapshot, in plan);
+        return HazardAvoidance.Apply(snapshot, in plan, Reachable);
     }
 
     private float WeightedForce(PvpSnapshot snapshot)
@@ -214,12 +246,17 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         _ => "",
     };
 
-    private Stance ChooseStance(float effectiveForce, bool isolated, int enemiesNear, int enemiesAtPoint, int alliesAtPoint,
-        float focus, bool bursting, bool hasTeam)
+    private Stance ChooseStance(PvpSnapshot snapshot, Vector3 focal, float effectiveForce, int alliesNear, int enemiesNear,
+        int enemiesAtPoint, int alliesAtPoint, float focus, bool bursting, bool overtime)
     {
         if (retreating)
             return Stance.Retreat;
 
+        // In overtime an uncontested crystal ends the match, so nothing short of low HP keeps us off it.
+        if (overtime)
+            return Stance.Engage;
+
+        var isolated = alliesNear == 0;
         var soloFeed = isolated && enemiesNear >= SoloFeedEnemies;
         var overwhelmed = enemiesNear >= 1 && effectiveForce < -profile.OutnumberMargin;
         if (soloFeed || overwhelmed)
@@ -230,11 +267,39 @@ internal sealed class PvpBrain(PvpStrategy strategy)
 
         var pointHeldByEnemy = alliesAtPoint == 0 && enemiesAtPoint > 0;
         var trickleFight = alliesAtPoint > 0 && enemiesAtPoint - alliesAtPoint >= StagePointDeficit;
-        if (hasTeam && (pointHeldByEnemy || trickleFight) && effectiveForce < 0f)
+        if ((pointHeldByEnemy || trickleFight) && !HoldsClearCrystal(snapshot)
+            && (effectiveForce < 0f || OutweighedAtPoint(snapshot, focal)))
             return Stance.Stage;
 
         return Stance.Engage;
     }
+
+    // Force only sees enemies around us; the whole group at the point has to count, or one stepping close starts a push.
+    private bool OutweighedAtPoint(PvpSnapshot snapshot, Vector3 focal)
+    {
+        var allies = MathF.Max(HpWithin(snapshot.Allies, snapshot.Self, profile.SupportRadius),
+            HpWithin(snapshot.Allies, focal, profile.EngageRadius));
+        return 1f + allies + StageHpMargin < HpWithin(snapshot.Enemies, focal, profile.EngageRadius);
+    }
+
+    private static float HpWithin(IReadOnlyList<PvpActor> actors, Vector3 center, float radius)
+    {
+        var sum = 0f;
+        for (var actorIndex = 0; actorIndex < actors.Count; actorIndex++)
+        {
+            if (Vector3.Distance(actors[actorIndex].Position, center) <= radius)
+            {
+                sum += actors[actorIndex].Hp;
+            }
+        }
+        return sum;
+    }
+
+    // Already standing on a crystal nobody is contesting is not an approach to call off.
+    private bool HoldsClearCrystal(PvpSnapshot snapshot)
+        => snapshot.Objective is { } crystal
+            && VectorMath.HorizontalDistance(snapshot.Self, crystal) <= OnCrystalYalms
+            && (NearestEnemyTo(snapshot.Enemies, crystal) is not { } enemy || Vector3.Distance(enemy, crystal) > RideKeepClearYalms);
 
     // Escalation is immediate; relaxing out of a defensive stance waits MinDwellMs so it can't thrash at a boundary.
     private Stance ApplyDwell(Stance desired)
@@ -252,10 +317,22 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         return desired;
     }
 
-    private static Vector3 FocalPoint(PvpSnapshot snapshot)
+    private Vector3 FocalPoint(PvpSnapshot snapshot)
         => snapshot.SelfRole == PvpRole.Healer
-            ? snapshot.AllyCluster?.Centroid ?? snapshot.Objective ?? snapshot.Self
+            ? CohesionCenter(snapshot) ?? snapshot.Objective ?? snapshot.Self
             : snapshot.Objective ?? snapshot.AllyCluster?.Centroid ?? snapshot.Self;
+
+    // A group that has only just respawned can outnumber the players still on the point; it must not drag them back.
+    private Vector3? CohesionCenter(PvpSnapshot snapshot)
+    {
+        if (snapshot.AllyCluster?.Centroid is not { } center)
+        {
+            return null;
+        }
+        var trailing = snapshot.Objective is { } objective
+            && Vector3.Distance(center, objective) > Vector3.Distance(snapshot.Self, objective) + profile.CohesionRadius;
+        return trailing ? null : center;
+    }
 
     private float WeightedFocus(PvpSnapshot snapshot)
     {
@@ -280,20 +357,28 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         return sum;
     }
 
-    private MovePlan Engage(PvpSnapshot snapshot, Vector3 focal, int alliesNear, int enemiesNear, float effectiveForce, string advantageTag)
+    private MovePlan Engage(PvpSnapshot snapshot, Vector3 focal, PvpActor? target, int alliesNear, int enemiesNear, float effectiveForce,
+        string advantageTag, bool overtime)
     {
-        var push = effectiveForce >= profile.PushAdvantage;
-        var target = SelectTarget(snapshot, focal);
-
-        if (RideableObjective(snapshot) is { } crystal)
+        var ride = overtime ? snapshot.Objective : RideableObjective(snapshot, effectiveForce);
+        riding = ride is not null;
+        if (ride is { } crystal)
         {
-            return RideCrystal(snapshot, crystal, target?.Id ?? 0);
+            return RideCrystal(snapshot, crystal, target?.Id ?? 0, overtime ? "overtime, to the crystal" : "ride crystal, point free");
         }
+
+        // A hard target that has fled must not drag the backline station after it; attacks still go to it.
+        var stationTarget = snapshot.PrefersBackline && target is { } held
+                && held.DistanceToSelf > MathF.Max(profile.EngageRadius, AttackRangeYalms)
+            ? null
+            : target;
+        var killable = stationTarget is { Hp: < KillPushHp } && enemiesNear <= 1 + alliesNear;
+        var push = pushing || killable;
 
         EngageChoice choice;
         if (snapshot.PrefersBackline)
         {
-            choice = EngageBackline(snapshot, focal, push, target);
+            choice = EngageBackline(snapshot, focal, push, stationTarget);
         }
         else if (push && target is { } meleeTarget)
         {
@@ -305,8 +390,8 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         }
 
         var anchored = choice.Posture == Posture.Hold ? Fidget(choice.Destination) : choice.Destination;
-        var destination = ClampCohesion(anchored, snapshot.AllyCluster?.Centroid, profile.CohesionRadius);
-        if (snapshot.PrefersBackline && target is { } losTarget)
+        var destination = ClampCohesion(anchored, CohesionCenter(snapshot), profile.CohesionRadius);
+        if (snapshot.PrefersBackline && stationTarget is { } losTarget)
         {
             destination = EnsureLineOfFire(losTarget, destination);
         }
@@ -325,7 +410,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
             TargetId: target?.Id ?? 0);
     }
 
-    private MovePlan RideCrystal(PvpSnapshot snapshot, Vector3 crystal, ulong targetId)
+    private MovePlan RideCrystal(PvpSnapshot snapshot, Vector3 crystal, ulong targetId, string approachReason)
     {
         var step = escort.Step(snapshot, crystal, enemyBase, in persona);
         if (step.Settled)
@@ -333,7 +418,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
             return new MovePlan(MoveKind.Hold, snapshot.Self, crystal, 0f, Sprint: false, "on the crystal, letting it come",
                 Pursue: false, Posture.Push, targetId);
         }
-        return new MovePlan(MoveKind.Engage, step.Destination, crystal, step.StopRange, step.Sprint, "ride crystal, point free",
+        return new MovePlan(MoveKind.Engage, step.Destination, crystal, step.StopRange, step.Sprint, approachReason,
             Pursue: true, Posture.Push, targetId);
     }
 
@@ -349,21 +434,23 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         return destination + new Vector3(offset.X, 0f, offset.Y);
     }
 
-    private Vector3? RideableObjective(PvpSnapshot snapshot)
+    private Vector3? RideableObjective(PvpSnapshot snapshot, float effectiveForce)
     {
-        if (snapshot.Objective is not { } objective
-            || PvpSnapshot.CountWithin(snapshot.Enemies, objective, profile.EngageRadius) > 0)
+        if (snapshot.Objective is not { } objective)
+        {
+            return null;
+        }
+
+        var enemyDistance = NearestEnemyTo(snapshot.Enemies, objective) is { } nearest
+            ? Vector3.Distance(nearest, objective)
+            : float.MaxValue;
+        if (enemyDistance <= (riding ? RideKeepClearYalms : RideStartClearYalms))
         {
             return null;
         }
 
         var selfDistance = Vector3.Distance(snapshot.Self, objective);
-        var enemyDistance = float.MaxValue;
-        for (var enemyIndex = 0; enemyIndex < snapshot.Enemies.Count; enemyIndex++)
-        {
-            enemyDistance = MathF.Min(enemyDistance, Vector3.Distance(snapshot.Enemies[enemyIndex].Position, objective));
-        }
-        if (enemyDistance >= selfDistance + CrystalRideHeadStart)
+        if (effectiveForce >= 0f || enemyDistance >= selfDistance + CrystalRideHeadStart)
         {
             return objective;
         }
@@ -412,7 +499,7 @@ internal sealed class PvpBrain(PvpStrategy strategy)
 
     private PvpActor? SelectTarget(PvpSnapshot snapshot, Vector3 focal)
     {
-        if (OwnsTargeting || snapshot.PrefersBackline)
+        if (OwnsTargeting)
         {
             return ChooseTarget(snapshot, focal);
         }
@@ -421,7 +508,9 @@ internal sealed class PvpBrain(PvpStrategy strategy)
 
     private EngageChoice EngageBackline(PvpSnapshot snapshot, Vector3 focal, bool push, PvpActor? target)
     {
-        var destination = push && target is { } backlineTarget ? BacklineOnTarget(snapshot, backlineTarget) : BacklineHold(snapshot, focal);
+        var destination = push && target is { } backlineTarget
+            ? BacklineOnTarget(snapshot, backlineTarget)
+            : BacklineHold(snapshot, focal, target);
         var label = push ? "push" : "hold";
         var posture = push ? Posture.Push : Posture.Hold;
         return new EngageChoice(destination, BacklineStopRange, Pursue: false, Sprint: false, label, posture);
@@ -441,24 +530,34 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         var anchorReachable = Reachable(safeAnchor);
         var haven = anchorReachable ? safeAnchor : snapshot.AllyCluster?.Centroid ?? snapshot.Self;
         var threat = NearestEnemyPos(snapshot) ?? snapshot.EnemyCentroid;
-        if (threat is not { } threatPosition || NormalizedAwayFrom(snapshot.Self, threatPosition) is not { } direction)
+        if (threat is not { } threatPosition || VectorMath.FlatDirection(snapshot.Self - threatPosition) is not { } direction)
         {
             return RetreatTo(haven, haven, posture, reason);
         }
 
+        // A badly hurt bot needs distance from the fight, so only a regroup is drawn to the team instead of the haven.
         var pull = haven;
         if (snapshot.AllyCluster?.Centroid is { } clusterCentroid)
         {
-            var toAllies = clusterCentroid - snapshot.Self;
-            if (toAllies.LengthSquared() > MinVectorSq)
+            var alliesBehindEnemies = VectorMath.FlatDirection(clusterCentroid - snapshot.Self) is { } toAllies
+                && Vector3.Dot(toAllies, direction) <= AllyBlendMinDot;
+            if (alliesBehindEnemies)
             {
-                var alliesBehindEnemies = Vector3.Dot(Vector3.Normalize(toAllies), direction) <= AllyBlendMinDot;
-                if (alliesBehindEnemies && anchorReachable)
+                if (anchorReachable)
                 {
                     return RetreatTo(safeAnchor, safeAnchor, posture, reason);
                 }
-                pull = alliesBehindEnemies ? snapshot.Self + direction * profile.KiteDistance : clusterCentroid;
+                pull = snapshot.Self + direction * profile.KiteDistance;
             }
+            else if (posture != Posture.Retreat)
+            {
+                pull = clusterCentroid;
+            }
+        }
+
+        if (posture == Posture.Regroup && SafeAt(snapshot, pull))
+        {
+            return HoldHere(snapshot, posture, reason);
         }
 
         var kiteDestination = PickEscapePoint(snapshot, profile.KiteDistance, pull)
@@ -470,12 +569,26 @@ internal sealed class PvpBrain(PvpStrategy strategy)
         => new(Kind: MoveKind.Retreat, Destination: destination, Fallback: fallback,
             StopRange: RetreatStopRange, Sprint: true, Reason: reason, Pursue: false, Posture: posture);
 
+    // Every escape candidate is a fixed step away, so a bot that is already safe would shuttle back and forth.
+    private bool SafeAt(PvpSnapshot snapshot, Vector3 pull)
+        => VectorMath.HorizontalDistance(snapshot.Self, pull) <= SettledPullYalms
+            && snapshot.NearestEnemyDistance > MathF.Max(profile.ThreatRadius, AttackRangeYalms);
+
+    private static MovePlan HoldHere(PvpSnapshot snapshot, Posture posture, string reason)
+        => new(Kind: MoveKind.Hold, Destination: snapshot.Self, Fallback: snapshot.Self,
+            StopRange: RetreatStopRange, Sprint: false, Reason: reason, Pursue: false, Posture: posture);
+
     private MovePlan Reposition(PvpSnapshot snapshot, bool sprint, string reason)
     {
         var pull = snapshot.AllyCluster?.Centroid ?? snapshot.Self;
+        if (SafeAt(snapshot, pull))
+        {
+            return HoldHere(snapshot, Posture.Reposition, reason);
+        }
+
         var destination = PickEscapePoint(snapshot, profile.RepositionDistance, pull)
             ?? AwayFromEnemyBase(pull, snapshot.Self);
-        destination = ClampCohesion(destination, snapshot.AllyCluster?.Centroid, profile.CohesionRadius);
+        destination = ClampCohesion(destination, CohesionCenter(snapshot), profile.CohesionRadius);
         return new MovePlan(Kind: MoveKind.Retreat, Destination: destination, Fallback: destination,
             StopRange: RepositionStopRange, Sprint: sprint, Reason: reason, Pursue: false, Posture: Posture.Reposition);
     }
@@ -526,22 +639,26 @@ internal sealed class PvpBrain(PvpStrategy strategy)
 
     private MovePlan Stage(PvpSnapshot s, Vector3 focal, string reason)
     {
-        var anchor = s.AllyCluster?.Centroid ?? s.Self;
+        var team = s.AllyCluster?.Centroid;
+        var anchor = team ?? s.Self;
         var dest = anchor;
 
-        var toPoint = focal - anchor;
-        if (toPoint.LengthSquared() > MinVectorSq)
-            dest = anchor + Vector3.Normalize(toPoint) * StageLead;
-
-        if (s.EnemyCentroid is { } ec)
+        // With no team to stage on we hold where we are: leading or fidgeting from ourselves creeps forward every tick.
+        if (team is not null)
         {
-            var fromEnemy = dest - ec;
-            var d = fromEnemy.Length();
-            if (d > MinVectorSq && d < profile.StageStandoff)
-                dest = ec + Vector3.Normalize(fromEnemy) * profile.StageStandoff;
+            if (VectorMath.FlatDirection(focal - anchor) is { } toPoint)
+                dest = anchor + toPoint * MathF.Min(StageLead, VectorMath.HorizontalDistance(anchor, focal));
+            dest = ClampCohesion(Fidget(dest), team, profile.CohesionRadius);
         }
 
-        dest = AwayFromEnemyBase(ClampCohesion(Fidget(dest), s.AllyCluster?.Centroid, profile.CohesionRadius), s.Self);
+        // Applied after cohesion, which would otherwise pull the spot back into threat range.
+        var standoff = MathF.Max(profile.StageStandoff, profile.ThreatRadius + StageThreatMarginYalms);
+        if (NearestEnemyTo(s.Enemies, dest) is { } enemy && VectorMath.HorizontalDistance(dest, enemy) < standoff)
+        {
+            dest = (enemy + StandoffDirection(dest - enemy, enemy, s.Self) * standoff) with { Y = dest.Y };
+        }
+
+        dest = AwayFromEnemyBase(dest, s.Self);
         return new MovePlan(MoveKind.Hold, dest, anchor, StageStopRange, false, reason, false, Posture.Stage);
     }
 
@@ -549,102 +666,125 @@ internal sealed class PvpBrain(PvpStrategy strategy)
     {
         if (Targeting == TargetingMode.LowestHp)
         {
-            var lowest = TargetScoring.LowestHp(snapshot, LowestHpRangeYalms);
+            var lowest = TargetScoring.LowestHp(snapshot, AttackRangeYalms, CanSee);
             lastTargetId = lowest?.Id ?? 0;
             return lowest;
         }
 
         var pool = TargetPool(snapshot, focal);
-        if (pool.Count == 0)
-        {
-            lastTargetId = 0;
-            return null;
-        }
-
-        var best = pool[0];
-        var bestScore = TargetScoring.Score(snapshot, in best, profile.EngageRadius, lastTargetId);
-        for (var poolIndex = 1; poolIndex < pool.Count; poolIndex++)
-        {
-            var candidate = pool[poolIndex];
-            var score = TargetScoring.Score(snapshot, in candidate, profile.EngageRadius, lastTargetId);
-            if (score > bestScore)
-            {
-                best = candidate;
-                bestScore = score;
-            }
-        }
-        lastTargetId = best.Id;
+        var best = pool.Count > 0
+            ? TargetScoring.BestOf(snapshot, pool, profile.EngageRadius, lastTargetId, CanSee)
+            : TargetScoring.Best(snapshot, profile.EngageRadius, lastTargetId, CanSee);
+        lastTargetId = best?.Id ?? 0;
         return best;
     }
 
+    // Enemies near us that are either fighting over the focal point or close enough to hit us back: distance to the
+    // point alone ignores an attacker at our side whenever someone else stands on it.
     private List<PvpActor> TargetPool(PvpSnapshot snapshot, Vector3 focal)
     {
-        var pool = new List<PvpActor>();
+        var attackBand = snapshot.PrefersBackline ? AttackRangeYalms : profile.MeleeReach + PursuitSprintGap;
+        var anyInAttackRange = false;
+        targetPool.Clear();
         for (var enemyIndex = 0; enemyIndex < snapshot.Enemies.Count; enemyIndex++)
         {
             var enemy = snapshot.Enemies[enemyIndex];
-            if (enemy.CanAttack && Vector3.Distance(enemy.Position, focal) <= profile.LeashRadius)
+            if (!enemy.CanAttack || enemy.DistanceToSelf > profile.EngageRadius
+                || (enemy.DistanceToSelf > attackBand && Vector3.Distance(enemy.Position, focal) > profile.LeashRadius))
             {
-                pool.Add(enemy);
+                continue;
             }
+
+            targetPool.Add(enemy);
+            anyInAttackRange |= enemy.DistanceToSelf <= AttackRangeYalms;
         }
-        if (pool.Count == 0 && TargetScoring.Best(snapshot, profile.EngageRadius, lastTargetId) is { } nearest)
+        if (anyInAttackRange)
         {
-            pool.Add(nearest);
+            targetPool.RemoveAll(static enemy => enemy.DistanceToSelf > AttackRangeYalms);
         }
-        return pool;
+        return targetPool;
     }
 
     private Vector3 BacklineOnTarget(PvpSnapshot s, PvpActor target)
     {
-        var anchor = s.AllyCluster?.Centroid ?? s.Self;
-        var dir = anchor - target.Position;
-        return dir.LengthSquared() > MinVectorSq ? target.Position + Vector3.Normalize(dir) * profile.RangedBand : target.Position;
+        var line = (s.AllyCluster?.Centroid ?? s.Self) - target.Position;
+        return target.Position + StandoffDirection(line, target.Position, s.Self) * profile.RangedBand;
     }
 
-    private Vector3 BacklineHold(PvpSnapshot s, Vector3 focal)
+    private Vector3 BacklineHold(PvpSnapshot s, Vector3 focal, PvpActor? target)
     {
-        if (s.EnemyCentroid is { } c)
+        // Only the enemies contesting the point shape the station; a straggler far off would drag the average.
+        var sum = Vector3.Zero;
+        var count = 0;
+        for (var enemyIndex = 0; enemyIndex < s.Enemies.Count; enemyIndex++)
         {
-            var away = focal - c;
-            if (away.LengthSquared() > MinVectorSq) return focal + Vector3.Normalize(away) * profile.RangedStandoff;
+            var position = s.Enemies[enemyIndex].Position;
+            if (Vector3.Distance(position, focal) <= profile.EngageRadius)
+            {
+                sum += position;
+                count++;
+            }
         }
-        return focal;
+
+        var station = count > 0
+            ? focal + StandoffDirection(focal - sum / count, focal, s.Self) * profile.RangedStandoff
+            : focal;
+
+        // Nothing is targeted while every enemy is out of reach, so fall back to the one nearest the point.
+        var aim = target?.Position ?? (count > 0 ? NearestEnemyTo(s.Enemies, focal) : null);
+        if (aim is { } aimed && VectorMath.HorizontalDistance(station, aimed) > HoldTargetRangeYalms
+            && VectorMath.FlatDirection(station - aimed) is { } fromAim)
+        {
+            station = (aimed + fromAim * HoldTargetRangeYalms) with { Y = station.Y };
+        }
+        return station;
     }
+
+    // A line pointing to the other side is mirrored back to ours, and a short one fades into our side: no threshold
+    // for the enemies to shuffle across and throw the station around.
+    private Vector3 StandoffDirection(Vector3 line, Vector3 reference, Vector3 self)
+    {
+        var ownSide = OwnSide(reference, self);
+        line.Y = 0f;
+        var back = MathF.Min(0f, Vector3.Dot(line, ownSide));
+        return VectorMath.FlatDirection(line + ownSide * (MinStandoffLineYalms - 2f * back)) ?? ownSide;
+    }
+
+    // Our side of a point: away from the enemy base when it is known, else toward where we already stand.
+    private Vector3 OwnSide(Vector3 reference, Vector3 self)
+        => (enemyBase is { } basePosition ? VectorMath.FlatDirection(reference - basePosition) : null)
+            ?? VectorMath.FlatDirection(self - reference)
+            ?? Vector3.UnitX;
 
     private Vector3 AwayFromEnemyBase(Vector3 dest, Vector3 self)
     {
-        if (enemyBase is not { } basePosition)
+        if (enemyBase is not { } basePosition || VectorMath.HorizontalDistance(dest, basePosition) >= EnemyBaseAvoidRadius)
             return dest;
-        var away = dest - basePosition;
-        var distance = away.Length();
-        if (distance >= EnemyBaseAvoidRadius)
+        if ((VectorMath.FlatDirection(dest - basePosition) ?? VectorMath.FlatDirection(self - basePosition)) is not { } away)
             return dest;
-        if (distance * distance <= MinVectorSq)
-        {
-            away = self - basePosition;
-            distance = away.Length();
-            if (distance * distance <= MinVectorSq)
-                return dest;
-        }
-        return basePosition + away / distance * EnemyBaseAvoidRadius;
+        return (basePosition + away * EnemyBaseAvoidRadius) with { Y = dest.Y };
     }
 
     private static Vector3 ClampCohesion(Vector3 dest, Vector3? center, float radius)
     {
-        if (center is not { } c) return dest;
-        var v = dest - c;
-        return v.LengthSquared() <= radius * radius ? dest : c + Vector3.Normalize(v) * radius;
+        if (center is not { } c || VectorMath.HorizontalDistance(dest, c) <= radius) return dest;
+        return VectorMath.FlatDirection(dest - c) is { } outward ? c + outward * radius : dest;
     }
 
-    private static Vector3? NormalizedAwayFrom(Vector3 self, Vector3 threat)
+    private static Vector3? NearestEnemyTo(IReadOnlyList<PvpActor> enemies, Vector3 point)
     {
-        var away = self - threat;
-        if (away.LengthSquared() <= MinVectorSq)
+        Vector3? nearest = null;
+        var bestDistance = float.MaxValue;
+        for (var enemyIndex = 0; enemyIndex < enemies.Count; enemyIndex++)
         {
-            return null;
+            var distance = Vector3.Distance(enemies[enemyIndex].Position, point);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                nearest = enemies[enemyIndex].Position;
+            }
         }
-        return Vector3.Normalize(away);
+        return nearest;
     }
 
     private static Vector3? NearestEnemyPos(PvpSnapshot snapshot) => snapshot.NearestEnemy?.Position;

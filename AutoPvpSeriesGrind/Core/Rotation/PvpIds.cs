@@ -11,6 +11,9 @@ internal static class PvpActions
 
     public static readonly uint[] Shared = [Guard, StandardIssueElixir, Purify, Sprint, Recuperate];
 
+    // Powerful Shot and Blast Charge have a cast time but can be walked through, so they count as instant.
+    public static readonly uint[] WalkCasts = [29391, 29402];
+
     public static readonly uint[] WorthUsingIntoGuard =
     [
         29490, 29503, 29405, 41457, 41458, 41488, 41489, 41490, 29716,
@@ -41,7 +44,7 @@ internal static class PvpStatuses
     public static readonly uint[] PurifyClears = [Stun, Heavy, Bind, Silence, DeepFreeze, MiracleOfNature];
     // Heavy and Bind only slow or root; Purify is kept for the crowd control that stops you acting.
     public static readonly uint[] PurifyWorthy = [Stun, Silence, DeepFreeze, MiracleOfNature];
-    public static readonly uint[] GuardForbiddenBy = [InnerRelease, UndeadRedemption];
+    public static readonly uint[] GuardForbiddenBy = [InnerRelease, UndeadRedemption, HallowedGround];
     public static readonly uint[] DamageImmunities = [Guard, WeakenedGuard, HallowedGround, UndeadRedemption];
     public static readonly uint[] HardImmunities = [SpawnProtection, HallowedGround, UndeadRedemption];
 }

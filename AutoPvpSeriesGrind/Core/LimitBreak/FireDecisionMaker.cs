@@ -3,6 +3,7 @@ using AutoPvpSeriesGrind.Core.Rotation;
 using AutoPvpSeriesGrind.Core.Util;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
+using System.Numerics;
 
 namespace AutoPvpSeriesGrind.Core.LimitBreak;
 
@@ -11,6 +12,21 @@ internal readonly record struct FireDecision(IBattleChara HardTarget, int Enemie
 internal sealed class FireDecisionMaker
 {
     public const float ScanRangeYalms = 30f;
+
+    private const uint EventideActionId = 29097;
+    private const uint SkyHighActionId = 29497;
+    private const uint ZantetsukenActionId = 29537;
+    private const uint SeitonTenchuActionId = 29515;
+    private const uint UnsealedSeitonTenchuActionId = 29516;
+    private const uint KuzushiStatusId = 3202;
+
+    // Sky Shatter hits within 10y of the landing; the rest is ground covered during the 4s jump.
+    private const float SkyHighReachYalms = 20f;
+    private const float EventideMinDamage = 8_000f;
+    private const float EventideMaxDamage = 24_000f;
+    private const float EventideDamageMargin = 0.9f;
+
+    private static readonly uint[] GuardStatuses = [PvpStatuses.Guard, PvpStatuses.WeakenedGuard];
 
     private readonly List<IBattleChara> candidates = new(16);
 
@@ -72,7 +88,8 @@ internal sealed class FireDecisionMaker
         for (var hostileIndex = 0; hostileIndex < hostiles.Count; hostileIndex++)
         {
             var hostile = hostiles[hostileIndex];
-            if (IsWorthFiringOn(hostile, threshold, settings, tracker))
+            if (IsWorthFiringOn(in profile, hostile, threshold, settings, self, tracker)
+                && (profile.Range <= 0f || profile.TargetArea || ActionOps.InRangeAndSight(profile.ActionId, hostile)))
             {
                 candidates.Add(hostile);
             }
@@ -93,19 +110,34 @@ internal sealed class FireDecisionMaker
             : DecideSingleTarget(in profile, self);
     }
 
-    private static bool IsWorthFiringOn(IBattleChara hostile, LbRule? threshold, LimitBreakOptions settings, HpTracker tracker)
+    private static bool IsWorthFiringOn(in LbTargetingProfile profile, IBattleChara hostile, LbRule? threshold,
+        LimitBreakOptions settings, IPlayerCharacter self, HpTracker tracker)
     {
-        if (threshold is not null && !HpMath.IsBelowThreshold(hostile, threshold))
+        if (threshold is not null)
+        {
+            // HP first: the Kuzushi status scan allocates, so it only runs for a hostile the threshold would reject.
+            if (!HpMath.IsBelowThreshold(hostile, threshold) && !HasOwnKuzushi(in profile, hostile, self))
+            {
+                return false;
+            }
+
+            if (profile.ActionId == EventideActionId && HpMath.EffectiveHp(hostile) >= EventideKillCeiling(self))
+            {
+                return false;
+            }
+        }
+
+        if (settings.SkipDoomedTargets && tracker.IsDoomed(hostile.EntityId, hostile.CurrentHp))
         {
             return false;
         }
 
-        if (settings.SkipDoomedTargets && tracker.IsDoomed(hostile))
+        if (settings.SkipGuardedTargets && !IgnoresGuard(profile.ActionId) && MatchState.HasAnyStatus(hostile, GuardStatuses))
         {
             return false;
         }
 
-        if (settings.SkipGuardedTargets && MatchState.HasStatus(hostile, PvpStatuses.Guard))
+        if (Plugin.Cfg.AvoidChiten && MatchState.HasStatus(hostile, PvpStatuses.Chiten))
         {
             return false;
         }
@@ -118,16 +150,63 @@ internal sealed class FireDecisionMaker
         return settings.NameBlocklist.Count == 0 || !settings.IsBlocked(hostile.Name.TextValue);
     }
 
+    private static bool IgnoresGuard(uint actionId)
+        => actionId is SeitonTenchuActionId or UnsealedSeitonTenchuActionId or ZantetsukenActionId;
+
+    // Zantetsuken deals the full max HP to a target carrying the player's own Kuzushi.
+    private static bool HasOwnKuzushi(in LbTargetingProfile profile, IBattleChara hostile, IPlayerCharacter self)
+    {
+        if (profile.ActionId != ZantetsukenActionId)
+        {
+            return false;
+        }
+
+        foreach (var status in hostile.StatusList)
+        {
+            if (status is not null && status.StatusId == KuzushiStatusId && status.SourceId == self.EntityId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Eventide's potency rises with the player's own HP, so a preset tuned for a healthy cast overreaches when low.
+    private static float EventideKillCeiling(IPlayerCharacter self)
+    {
+        var hpFraction = self.MaxHp == 0 ? 0f : (float)self.CurrentHp / self.MaxHp;
+        return (EventideMinDamage + (EventideMaxDamage - EventideMinDamage) * hpFraction) * EventideDamageMargin;
+    }
+
+    private static bool Reaches(in LbTargetingProfile profile, IPlayerCharacter self, Vector3 position)
+    {
+        if (profile.ActionId == SkyHighActionId)
+        {
+            return VectorMath.HorizontalDistance(self.Position, position) <= SkyHighReachYalms;
+        }
+
+        // A line with no range runs from the player, in front and behind, rather than toward the target.
+        if (profile.Shape == LbCastShape.Line && profile.Range <= 0f)
+        {
+            var forward = new Vector3(MathF.Sin(self.Rotation), 0f, MathF.Cos(self.Rotation));
+            var offset = position - self.Position;
+            return MathF.Abs(Vector3.Dot(offset, forward)) <= profile.EffectRange
+                && MathF.Abs(Vector3.Dot(offset, VectorMath.RightOf(forward))) <= profile.HalfWidthYalms;
+        }
+
+        return VectorMath.HorizontalDistance(self.Position, position) <= profile.CastRange(ScanRangeYalms);
+    }
+
     private FireDecision? DecideSingleTarget(in LbTargetingProfile profile, IPlayerCharacter self)
     {
-        var range = profile.CastRange(ScanRangeYalms);
         IBattleChara? pick = null;
         var bestHp = uint.MaxValue;
         for (var candidateIndex = 0; candidateIndex < candidates.Count; candidateIndex++)
         {
             var candidate = candidates[candidateIndex];
             var hp = HpMath.EffectiveHp(candidate);
-            if (hp < bestHp && VectorMath.HorizontalDistance(self.Position, candidate.Position) <= range)
+            if (hp < bestHp && Reaches(in profile, self, candidate.Position))
             {
                 pick = candidate;
                 bestHp = hp;
@@ -168,6 +247,7 @@ internal sealed class FireDecisionMaker
         var castRange = profile.CastRange(ScanRangeYalms);
         var aoeRadius = profile.AoeRadius;
         IBattleChara? best = null;
+        var bestKuzushi = false;
         var bestScore = 0;
         var bestHp = uint.MaxValue;
         for (var candidateIndex = 0; candidateIndex < candidates.Count; candidateIndex++)
@@ -188,9 +268,12 @@ internal sealed class FireDecisionMaker
             }
 
             var hp = HpMath.EffectiveHp(candidate);
-            if (score > bestScore || (score == bestScore && hp < bestHp))
+            var kuzushi = HasOwnKuzushi(in profile, candidate, self);
+            var better = kuzushi != bestKuzushi ? kuzushi : score > bestScore || (score == bestScore && hp < bestHp);
+            if (better)
             {
                 best = candidate;
+                bestKuzushi = kuzushi;
                 bestScore = score;
                 bestHp = hp;
             }

@@ -13,7 +13,6 @@ internal static class JumpOps
             return false;
         }
 
-        ActionOps.UseGeneralAction(GeneralActions.Jump);
-        return true;
+        return ActionOps.UseGeneralAction(GeneralActions.Jump);
     }
 }

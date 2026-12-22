@@ -151,10 +151,12 @@ internal static class PvpActionCatalog
             TargetsAlly: action.CanTargetAlly || action.CanTargetParty,
             TargetsSelf: action.CanTargetSelf,
             TargetArea: action.TargetArea,
-            HasCastTime: action.Cast100ms > 0,
+            HasCastTime: action.Cast100ms > 0 && Array.IndexOf(PvpActions.WalkCasts, action.RowId) < 0,
             Range: action.Range,
             EffectRange: action.EffectRange,
-            CooldownGroup: action.CooldownGroup);
+            CooldownGroup: action.CooldownGroup,
+            AdditionalCooldownGroup: action.AdditionalCooldownGroup,
+            HasCharges: action.MaxCharges > 0);
 
     private static PvpActionSlot SlotOf(in GameAction action)
     {

@@ -7,7 +7,6 @@ using Dalamud.Game.ClientState.Conditions;
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using System.Numerics;
-using System.Threading.Tasks;
 using static AutoPvpSeriesGrind.Core.ApsgConstants;
 
 namespace AutoPvpSeriesGrind.Core.Tasks;
@@ -25,8 +24,10 @@ internal sealed partial class AutoPvpSeries
     private const float GateSnapExtentXZ = 1f;
     private const float GateSnapExtentY = 1.5f;
     private const float GateSnapToleranceYalms = 1f;
+    private const int OvertimeZeroTimerMs = 2000;
+    private const float MovingTeamEnemyNearYalms = 25f;
 
-    private async Task TickLiveMatch()
+    private void TickLiveMatch()
     {
         if (Svc.Condition[ConditionFlag.PilotingMech])
         {
@@ -42,7 +43,7 @@ internal sealed partial class AutoPvpSeries
 
         if (matchType.IsLargeScale())
         {
-            await TickFrontlineLive();
+            TickFrontlineLive();
             return;
         }
 
@@ -50,6 +51,8 @@ internal sealed partial class AutoPvpSeries
         if (IsDead())
         {
             movement.Stop();
+            movement.OnDeath();
+            matchFlow.MovementHeldUntilMs = 0;
             matchFlow.LeftSpawn = false;
             matchFlow.LeaveSpawnStartedAtMs = 0;
             matchFlow.AwaitingRespawnExit = true;
@@ -57,6 +60,7 @@ internal sealed partial class AutoPvpSeries
             return;
         }
 
+        brain.ObserveHp(MatchState.SelfHpFraction());
         ScheduleRespawnExit();
         signClearer.Tick();
 
@@ -71,16 +75,21 @@ internal sealed partial class AutoPvpSeries
 
         if (MatchState.LocalIsCasting())
         {
-            movement.Stop();
-            BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Hold, "wait: casting", Posture.Hold);
-            return;
+            rotation.TickCasting();
+            if (!MatchState.LocalIsWalkCasting())
+            {
+                movement.Stop();
+                matchFlow.MovementHeldUntilMs = 0;
+                BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Hold, "wait: casting", Posture.Hold);
+                return;
+            }
         }
 
         if (!matchFlow.LeftSpawn && (HesitatingInSpawn() || !TryLeaveSpawn(territory)))
             return;
 
         if (settings.EnableBrain)
-            await RunBrainTick(territory);
+            RunBrainTick(territory);
         else
             LegacyCrystalMove();
     }
@@ -111,16 +120,19 @@ internal sealed partial class AutoPvpSeries
                 matchFlow.FrontlineDeathSpot ??= MatchState.PlayerPosition();
                 TeamBrain.OnDeath();
             }
+            matchFlow.MovementHeldUntilMs = 0;
             manual.Reset();
             BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Retreat, "dead, waiting to respawn", Posture.Retreat);
             return;
         }
 
+        manual.ObserveHp(MatchState.SelfHpFraction());
         signClearer.Tick();
         var snapshot = MatchState.Capture();
         KeepAutopilotReady(snapshot.Self);
         if (MatchState.LocalIsCasting())
         {
+            rotation.TickCasting();
             BrainTelemetry.RecordStatus(snapshot, MoveKind.Hold, "you steer, casting", Posture.Hold);
             return;
         }
@@ -180,7 +192,7 @@ internal sealed partial class AutoPvpSeries
         return true;
     }
 
-    private async Task TickFrontlineLive()
+    private void TickFrontlineLive()
     {
         rotation.TickDeathAndRespawn();
         if (IsDead())
@@ -188,22 +200,30 @@ internal sealed partial class AutoPvpSeries
             matchFlow.FrontlineDeathSpot ??= MatchState.PlayerPosition();
             TeamBrain.OnDeath();
             movement.Stop();
+            movement.OnDeath();
+            matchFlow.MovementHeldUntilMs = 0;
             BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Retreat, "dead, waiting to respawn", Posture.Retreat);
             return;
         }
 
+        TeamBrain.ObserveHp(MatchState.SelfHpFraction());
         signClearer.Tick();
 
         if (MatchState.LocalIsCasting())
         {
-            // The navmesh keeps following its current path while the mount is summoned on the move.
-            var mounting = MatchState.LocalIsCastingMount();
-            if (!mounting)
+            rotation.TickCasting();
+            if (!MatchState.LocalIsWalkCasting())
             {
-                movement.Stop();
+                // The navmesh keeps following its current path while the mount is summoned on the move.
+                var mounting = MatchState.LocalIsCastingMount();
+                if (!mounting)
+                {
+                    movement.Stop();
+                    matchFlow.MovementHeldUntilMs = 0;
+                }
+                BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Hold, mounting ? "wait: mounting on the move" : "wait: casting", Posture.Hold);
+                return;
             }
-            BrainTelemetry.RecordStatus(MatchState.Capture(), MoveKind.Hold, mounting ? "wait: mounting on the move" : "wait: casting", Posture.Hold);
-            return;
         }
 
         var snapshot = MatchState.Capture();
@@ -212,20 +232,24 @@ internal sealed partial class AutoPvpSeries
         BrainTelemetry.Record(snapshot, plan);
         movement.SetObstacles(snapshot.Structures);
 
-        if (HandleMount(snapshot, in plan))
+        if (HandleMount(snapshot))
         {
             return;
         }
-        var rotationPosture = TeamBrain.TeamOnTheMove ? Posture.Idle : plan.Posture;
+        // Idle forbids standing still (cast times, Elixir) behind a moving team; with an enemy near,
+        // other postures are kept because escape dashes need them.
+        var rotationPosture = TeamBrain.TeamOnTheMove
+                              && (plan.Posture == Posture.Hold || snapshot.NearestEnemyDistance > MovingTeamEnemyNearYalms)
+            ? Posture.Idle
+            : plan.Posture;
         if (!Svc.Condition[ConditionFlag.Mounted]
             && HoldsStillForRotation(snapshot, plan.TargetId, rotationPosture, plan.Destination, TeamBrain.UnderBurst))
         {
             return;
         }
 
-        await ReactToPostureChange(movement.UpdatePosture(plan.Posture));
         ApplyBrainTarget(plan.TargetId);
-        movement.Execute(plan);
+        MoveAfterReaction(in plan);
     }
 
     private void TrackFrontlineBase(Vector3 self)
@@ -253,13 +277,13 @@ internal sealed partial class AutoPvpSeries
         }
     }
 
-    private bool HandleMount(PvpSnapshot snapshot, in MovePlan plan)
+    private bool HandleMount(PvpSnapshot snapshot)
     {
         var inputs = new MountInputs(
             Mounted: Svc.Condition[ConditionFlag.Mounted],
             CanMount: !Svc.Condition[ConditionFlag.InCombat] && ActionOps.IsGeneralActionReady(GeneralActions.MountRoulette),
             NearestEnemyYalms: snapshot.NearestEnemyDistance,
-            TravelYalms: VectorMath.HorizontalDistance(snapshot.Self, plan.Destination),
+            TravelYalms: TeamBrain.PlannedTravelYalms,
             CrowdRiding: TeamBrain.CrowdRiding);
         var decision = TeamBrain.DecideMount(in inputs, Environment.TickCount64);
         switch (decision.Intent)
@@ -389,7 +413,7 @@ internal sealed partial class AutoPvpSeries
         return $"leave-spawn timeout ({SpawnExitTimeoutMs}ms, {flat:F1}y out) -> handing off to brain";
     }
 
-    private async Task RunBrainTick(uint territory)
+    private void RunBrainTick(uint territory)
     {
         var snapshot = MatchState.Capture();
 
@@ -407,7 +431,7 @@ internal sealed partial class AutoPvpSeries
         matchFlow.LoggedMissingObjective = false;
 
         var anchor = matchFlow.Bases?.Own ?? MatchState.NearestSafeAnchor(territory, snapshot.Self) ?? snapshot.Self;
-        var plan = brain.Decide(snapshot, anchor, matchFlow.Bases?.Enemy);
+        var plan = brain.Decide(snapshot, anchor, matchFlow.Bases?.Enemy, DetectOvertime());
         BrainTelemetry.Record(snapshot, plan);
 
         if (HoldsStillForRotation(snapshot, plan.TargetId, plan.Posture, plan.Destination, brain.UnderBurst))
@@ -415,10 +439,56 @@ internal sealed partial class AutoPvpSeries
             return;
         }
 
-        await ReactToPostureChange(movement.UpdatePosture(plan.Posture));
-
         ApplyBrainTarget(plan.TargetId);
-        movement.Execute(plan);
+        MoveAfterReaction(in plan);
+    }
+
+    // A failed timer read also returns 0, so only a timer that ran and then stays at 0 counts as overtime.
+    private bool DetectOvertime()
+    {
+        if (DutyOps.ContentTimeLeft() > 0)
+        {
+            matchFlow.SawLiveTimer = true;
+            matchFlow.LiveTimerZeroSinceMs = 0;
+            return false;
+        }
+        if (!matchFlow.SawLiveTimer)
+        {
+            return false;
+        }
+
+        var now = Environment.TickCount64;
+        if (matchFlow.LiveTimerZeroSinceMs == 0)
+        {
+            matchFlow.LiveTimerZeroSinceMs = now;
+        }
+        if (now - matchFlow.LiveTimerZeroSinceMs < OvertimeZeroTimerMs)
+        {
+            return false;
+        }
+
+        if (!matchFlow.LoggedOvertime)
+        {
+            matchFlow.LoggedOvertime = true;
+            LogDiagnostic("match timer ran out -> overtime");
+        }
+        return true;
+    }
+
+    // The reaction time delays only the change of path; targeting, defence and the rotation keep ticking.
+    private void MoveAfterReaction(in MovePlan plan)
+    {
+        var now = Environment.TickCount64;
+        // A pending hold is not restarted, or a flapping posture would keep the path from ever changing.
+        if (movement.UpdatePosture(plan.Posture) && matchFlow.MovementHeldUntilMs == 0)
+        {
+            matchFlow.MovementHeldUntilMs = now + persona.NextReactionMs();
+        }
+        if (now >= matchFlow.MovementHeldUntilMs)
+        {
+            matchFlow.MovementHeldUntilMs = 0;
+            movement.Execute(plan);
+        }
     }
 
     // The crystal starts at the arena center, midway along the line joining the two bases. Standing
@@ -434,7 +504,8 @@ internal sealed partial class AutoPvpSeries
 
         var crystalLineCenter = Vector3.Lerp(bases.Own, bases.Enemy, 0.5f);
         BrainTelemetry.RecordStatus(snapshot, MoveKind.Engage, "no objective yet, advancing to crystal line", Posture.Reposition);
-        movement.IssueMove(crystalLineCenter, bases.Own, ObjectiveFallbackStopRange);
+        movement.Execute(new MovePlan(MoveKind.Engage, crystalLineCenter, bases.Own, ObjectiveFallbackStopRange,
+            Sprint: false, "advancing to crystal line"));
     }
 
     private void WarnMissingObjectiveOnce()
@@ -457,6 +528,7 @@ internal sealed partial class AutoPvpSeries
         }
 
         movement.Stop();
+        matchFlow.MovementHeldUntilMs = 0;
         BrainTelemetry.RecordStatus(snapshot, MoveKind.Hold, "casting, holding still", Posture.Hold);
         return true;
     }
@@ -490,11 +562,10 @@ internal sealed partial class AutoPvpSeries
             }
         }
 
-        if (HazardAvoidance.TryDodge(snapshot, crystalPosition, out var exit, out var hazard))
+        if (HazardAvoidance.TryDodge(snapshot, crystalPosition, out var exit, out var hazard, isReachable))
         {
             BrainTelemetry.RecordStatus(snapshot, MoveKind.Retreat, $"dodge {hazard.Source} (legacy)", Posture.Reposition);
-            MovementExecutor.EnsureSprinting();
-            movement.IssueMove(exit, exit, LegacyCrystalStopRange);
+            movement.Execute(new MovePlan(MoveKind.Retreat, exit, exit, LegacyCrystalStopRange, Sprint: true, "dodge (legacy)"));
             return;
         }
 
@@ -505,7 +576,8 @@ internal sealed partial class AutoPvpSeries
         }
         BrainTelemetry.RecordStatus(snapshot, hold ? MoveKind.Hold : MoveKind.Engage, hold ? "hold (legacy)" : "to crystal (legacy)");
         if (!hold)
-            movement.IssueMove(crystalPosition, crystalPosition, LegacyCrystalStopRange);
+            movement.Execute(new MovePlan(MoveKind.Engage, crystalPosition, crystalPosition, LegacyCrystalStopRange,
+                Sprint: false, "to crystal (legacy)"));
         else
             movement.Stop();
     }
