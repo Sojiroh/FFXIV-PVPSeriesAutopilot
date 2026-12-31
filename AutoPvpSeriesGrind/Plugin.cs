@@ -17,7 +17,6 @@ using ECommons;
 using ECommons.DalamudServices;
 using System.Globalization;
 using System.IO;
-using System.Threading.Tasks;
 
 namespace AutoPvpSeriesGrind;
 
@@ -37,8 +36,6 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly AppWindow appWindow;
 
-    private readonly EventHandler<UnobservedTaskExceptionEventArgs> unobservedTaskHandler;
-
     private readonly Dictionary<string, Action> subcommands;
 
     private readonly CommandInfo primaryCommand;
@@ -50,9 +47,6 @@ public sealed class Plugin : IDalamudPlugin
 
         ECommonsMain.Init(PluginInterface, this);
         CLibMain.Init(PluginInterface, this, CLibModule.Automation);
-
-        unobservedTaskHandler = OnUnobservedTaskException;
-        TaskScheduler.UnobservedTaskException += unobservedTaskHandler;
 
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Cfg = Configuration;
@@ -199,20 +193,8 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
     }
 
-    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
-    {
-        if (e.Observed) return;
-        if (e.Exception.ToString().Contains(ApsgConstants.VnavmeshIpcProviderMarker))
-        {
-            e.SetObserved();
-            RunLog.Debug($"Observed vnavmesh IPC task fault: {e.Exception.GetBaseException().Message}");
-        }
-    }
-
     public void Dispose()
     {
-        TaskScheduler.UnobservedTaskException -= unobservedTaskHandler;
-
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;

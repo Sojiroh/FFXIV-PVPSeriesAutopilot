@@ -4,7 +4,7 @@ namespace AutoPvpSeriesGrind.Core.Game;
 
 internal static class CrystallineConflictMaps
 {
-    // Per-territory vnav safe points (two spawn-side endpoints each). Each map ships under a base and
+    // Per-territory navmesh safe points (two spawn-side endpoints each). Each map ships under a base and
     // an "alt" territory id that share the same geometry, so both ids register the same anchors.
     private static readonly IReadOnlyDictionary<uint, SpawnAnchors> SafeAnchors = BuildSafeAnchors();
 

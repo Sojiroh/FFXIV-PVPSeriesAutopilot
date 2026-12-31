@@ -61,8 +61,6 @@ internal static class ApsgConstants
 
         public const string Logout = "/logout";
         public const string CloseGame = "/xlkill";
-
-        public const string NavStop = "/vnav stop";
     }
 
     // Sent to Dalamud's command manager, not to game chat. Henched presses skills on the current target and
@@ -81,21 +79,18 @@ internal static class ApsgConstants
 
     internal static class IpcGates
     {
-        public const string NavPathfind = "vnavmesh.Nav.Pathfind";
-        public const string NavPathfindCancelable = "vnavmesh.Nav.PathfindCancelable";
-        public const string NavFollowWaypoints = "vnavmesh.Path.MoveTo";
-        public const string NavStop = "vnavmesh.Path.Stop";
-        public const string NavIsRunning = "vnavmesh.Path.IsRunning";
-        public const string NavNearestPointReachable = "vnavmesh.Query.Mesh.NearestPointReachable";
-        public const string NavIsReady = "vnavmesh.Nav.IsReady";
-        public const string NavBuildProgress = "vnavmesh.Nav.BuildProgress";
+        public const string NavGetMeshStatus = "MappingTheRealm.GetMeshStatus";
+        public const string NavIsMoving = "MappingTheRealm.IsMoving";
+        public const string NavIsPathing = "MappingTheRealm.IsPathing";
+        public const string NavNearestPointOnMesh = "MappingTheRealm.GetNearestPointOnMesh";
+        public const string NavCalculateWalkingPath = "MappingTheRealm.CalculateWalkingPath";
+        public const string NavMoveAlongPath = "MappingTheRealm.MoveAlongPath";
+        public const string NavMoveTo = "MappingTheRealm.MoveToWithOptions";
+        public const string NavStop = "MappingTheRealm.Stop";
 
         public const string LifestreamExecuteCommand = "Lifestream.ExecuteCommand";
         public const string LifestreamIsBusy = "Lifestream.IsBusy";
 
         public const string RotationSolverActive = "RotationSolverReborn.AutorotationActive";
     }
-
-    // Type-name fragment identifying vnavmesh's IPC provider in faulted-task exception text.
-    public const string VnavmeshIpcProviderMarker = "Navmesh.IPCProvider";
 }

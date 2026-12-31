@@ -345,7 +345,7 @@ internal sealed partial class AutoPvpSeries
         }
 
         var candidate = bases.Own + VectorMath.RightOf(axis) * persona.GateLateralYalms;
-        return nav.NearestPointReachable(candidate, GateSnapExtentXZ, GateSnapExtentY) is { } snapped
+        return nav.NearestPoint(candidate, GateSnapExtentXZ, GateSnapExtentY) is { } snapped
                && VectorMath.HorizontalDistance(snapped, candidate) <= GateSnapToleranceYalms
             ? snapped
             : bases.Own;

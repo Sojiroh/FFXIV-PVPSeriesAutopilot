@@ -19,7 +19,7 @@
     "install": "Kur",
     "enable": "Etkinleştir",
     "purpose": {
-      "vnavmesh": "Maç sırasında hedefe yol bulma ve hareket.",
+      "mappingTheRealm": "Maç sırasında hedefe yol bulma ve hareket.",
       "lifestream": "İsteğe bağlı: sadece hedefe ulaşıldığında hana dönme eylemi için; hana gider ve odana girer."
     }
   },
@@ -458,6 +458,9 @@
       "10": "İyileştirildi: Limit Break; artık NPC'lere gitmiyor, devam yetenekleri belirir belirmez harcanmıyor, duvar arkasındaki hedef yerini sıradakine bırakıyor, Guard her işe göre ayrı değerlendiriliyor ve her Limit Break'in tam menzili kullanılıyor",
       "11": "İyileştirildi: Crystalline Conflict; karakter kaybedilen bir kavgaya girip çıkmak yerine takımı bekliyor, düşmanlar uzak durduğu sürece kristalin üstünde kalıyor, menzilli işlerde menzil içinde sabit bir yer tutuyor ve uzatmalarda mücadeleye devam ediyor",
       "12": "İyileştirildi: Frontline; seni takip eden saldırılar artık formasyonu bozmuyor, takım ilerlerken karakter binekte kalıyor ve az önce çıktığı bir zemin etkisinin içinden artık geri yürümüyor"
+    },
+    "r21600": {
+      "1": "Hareket artık, geliştirilmesi sona eren vnavmesh'in yerini alan MappingTheRealm ile çalışıyor. MappingTheRealm'i Eklentiler sayfasından kurun; vnavmesh'e artık gerek yok"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ nokta"
     },
     "title": "Savaş beyni",
-    "navFallback": "vnavmesh çevrimdışı, sohbete geri dönüldü",
+    "navOffline": "MappingTheRealm çevrimdışı",
     "range": "~{0}y",
     "sprinting": "koşuyor",
     "posture": {

@@ -49,7 +49,7 @@ public static class RunLogReport
                .Append(Separator).Append("UI ").Append(cfg.Language)
                .Append(Separator).Append("Track ").Append(DalamudTrack())
                .Append(Separator).Append("Mode ").Append(cfg.MatchType).Append(cfg.RankedCrystallineConflict ? " ranked" : string.Empty)
-               .Append(Separator).Append("vnavmesh ").Append(PluginVersion(ExternalPlugin.Vnavmesh))
+               .Append(Separator).Append("MappingTheRealm ").Append(PluginVersion(ExternalPlugin.MappingTheRealm))
                .Append(Separator).Append("Lifestream ").Append(PluginVersion(ExternalPlugin.Lifestream))
                .AppendLine();
     }

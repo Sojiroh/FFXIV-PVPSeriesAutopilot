@@ -80,7 +80,7 @@ internal sealed partial class AutoPvpSeries
         {
             await LingerOnResults();
             LogDiagnostic("match completion confirmed -> leaving duty");
-            ExecuteGameCommand(GameCommands.NavStop);
+            movement.Stop();
         }
 
         if (matchFlow.LeaveAttempts < MaxLeaveAttempts)
@@ -174,7 +174,7 @@ internal sealed partial class AutoPvpSeries
 
     private async Task CaptureBaseline()
     {
-        ExecuteGameCommand(GameCommands.NavStop);
+        movement.Stop();
         LogDiagnostic("in duty -> waiting for PvP area before baseline capture");
         if (!await WaitUntilTimed(InExpectedDuty, PvpAreaWaitMs, "selected-pvp-duty", checkMs: PollMs))
             throw new InvalidOperationException(Loc.T(L.Stop.DutyNotRecognized));
@@ -276,7 +276,7 @@ internal sealed partial class AutoPvpSeries
         LogDiagnostic(matchType.IsLargeScale()
             ? $"entered {matchType}; waiting for the duty to start"
             : "entered PvP match; waiting for portraits + gate (ContentTimeLeft)");
-        ExecuteGameCommand(GameCommands.NavStop);
+        movement.Stop();
         matchFlow.AnnouncedEntered = true;
         SetPhase(AutoPhase.InMatch);
     }
@@ -388,6 +388,6 @@ internal sealed partial class AutoPvpSeries
             return;
         }
 
-        Warn($"navmesh not ready at gate open (build progress {nav.BuildProgress():F2}) -> movement stalls until vnavmesh finishes this zone");
+        Warn($"navmesh not ready at gate open (build progress {nav.BuildProgress():F2}) -> movement stalls until MappingTheRealm finishes this zone");
     }
 }

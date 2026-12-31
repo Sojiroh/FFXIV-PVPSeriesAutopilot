@@ -19,7 +19,7 @@
     "install": "Installer",
     "enable": "Activer",
     "purpose": {
-      "vnavmesh": "Recherche de chemin et déplacement vers l'objectif pendant un match.",
+      "mappingTheRealm": "Recherche de chemin et déplacement vers l'objectif pendant un match.",
       "lifestream": "Optionnel : uniquement pour l'action de retour à l'auberge une fois l'objectif atteint ; voyage jusqu'à l'auberge et entre dans votre chambre."
     }
   },
@@ -458,6 +458,9 @@
       "10": "Amélioration de la Transcendance : elle ne vise plus les PNJ, les compétences qui la suivent ne sont plus dépensées dès leur apparition, une cible derrière un mur laisse la place à la suivante, Garde est évaluée selon le job, et la portée complète de chaque Transcendance est utilisée",
       "11": "Amélioration en Crystalline Conflict : le personnage attend l'équipe au lieu d'entrer et sortir d'un combat qu'elle est en train de perdre, reste sur le cristal tant que les ennemis gardent leurs distances, garde une position stable à portée avec les jobs à distance et continue de disputer le cristal en prolongation",
       "12": "Amélioration en Frontline : les attaques qui vous suivent ne brisent plus la formation, le personnage reste sur sa monture tant que l'équipe continue d'avancer, et ne retraverse plus un effet au sol qu'il vient de quitter"
+    },
+    "r21600": {
+      "1": "Les déplacements passent désormais par MappingTheRealm, qui remplace vnavmesh, abandonné. Installez MappingTheRealm depuis la page des plugins ; vnavmesh n'est plus nécessaire"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ point"
     },
     "title": "Cerveau de combat",
-    "navFallback": "vnavmesh hors ligne, repli sur le chat",
+    "navOffline": "MappingTheRealm hors ligne",
     "range": "~{0}y",
     "sprinting": "sprint",
     "posture": {

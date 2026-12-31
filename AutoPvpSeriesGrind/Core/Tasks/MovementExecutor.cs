@@ -31,6 +31,7 @@ internal sealed class MovementExecutor
     private const float MinBackOffYalms = 2f;
 
     private const int PathfindTimeoutMs = 5000;
+    private const float PathStartSlackYalms = 0.5f;
     private const float MaxTravelYalmsPerSecond = 20f;
     private const float PassedWaypointSlackYalms = 3f;
 
@@ -75,9 +76,10 @@ internal sealed class MovementExecutor
     private Vector3? backOff;
     private long backOffUntilMs;
 
-    private Task<List<Vector3>>? pendingPath;
-    private Task<List<Vector3>>? pendingTail;
+    private Task<Vector3[]>? pendingPath;
+    private Task<Vector3[]>? pendingTail;
     private NavigationRequest? pendingRequest;
+    private Vector3 pendingOrigin;
     private Vector3? pendingVia;
     private Vector3 pendingRequested;
     private Vector3 pendingDestination;
@@ -88,11 +90,16 @@ internal sealed class MovementExecutor
     private bool pendingDiscarded;
     private long navmeshWaitStartedAtMs;
     private bool ownsMovement;
+    private HandOff? handOff;
+    private HandOff? deferredHandOff;
+
+    // A leg MappingTheRealm plans itself. It runs to the exact target, so the stop range is ours to keep.
+    private readonly record struct HandOff(Vector3 Requested, Vector3 Target, float StopRange, bool Pursue);
 
     public MovementExecutor()
     {
-        snapRoute = static point => Nav.NearestPointReachable(point, RouteSnapExtentYalms, RouteSnapExtentYalms);
-        snapCorner = static point => Nav.NearestPointReachable(point, CornerSnapExtentXZ, CornerSnapExtentY);
+        snapRoute = static point => Nav.NearestPoint(point, RouteSnapExtentYalms, RouteSnapExtentYalms);
+        snapCorner = static point => Nav.NearestPoint(point, CornerSnapExtentXZ, CornerSnapExtentY);
         shortcutRejected = point => failedShortcuts.Contains(point, Environment.TickCount64);
     }
 
@@ -155,6 +162,7 @@ internal sealed class MovementExecutor
 
     public void HaltPathing()
     {
+        deferredHandOff = null;
         DiscardPendingPath();
         jumps.ClearShortcut();
         if (ownsMovement)
@@ -167,6 +175,7 @@ internal sealed class MovementExecutor
     public void Stop()
     {
         backOff = null;
+        deferredHandOff = null;
         jumps.ClearShortcut();
         var discarded = DiscardPendingPath();
         if (!discarded && !ownsMovement)
@@ -264,6 +273,7 @@ internal sealed class MovementExecutor
             return;
         }
 
+        pendingOrigin = self;
         pendingRequested = requested;
         pendingDestination = destination;
         pendingTarget = target;
@@ -279,9 +289,9 @@ internal sealed class MovementExecutor
 
     private Vector3 ResolveTarget(Vector3 destination, Vector3 fallback, bool rememberOffLevel, long now)
     {
-        if (Nav.NearestPointReachable(destination) is not { } snapped)
+        if (Nav.NearestPoint(destination) is not { } snapped)
         {
-            return (fallback != destination ? Nav.NearestPointReachable(fallback) : null) ?? fallback;
+            return (fallback != destination ? Nav.NearestPoint(fallback) : null) ?? fallback;
         }
 
         if (rememberOffLevel && MathF.Abs(snapped.Y - destination.Y) > OffLevelSnapYalms)
@@ -294,6 +304,7 @@ internal sealed class MovementExecutor
 
     private bool RequestRoute(Vector3 self, Vector3 target, bool allowDetour, long now)
     {
+        deferredHandOff = null;
         ClearPending();
         pendingRequest = new NavigationRequest();
         Vector3? via = null;
@@ -312,8 +323,8 @@ internal sealed class MovementExecutor
 
         if (via is { } viaPoint)
         {
-            pendingPath = pendingRequest.Track(Nav.Pathfind(self, viaPoint, pendingRequest.Token));
-            pendingTail = pendingRequest.Track(Nav.Pathfind(viaPoint, target, pendingRequest.Token));
+            pendingPath = pendingRequest.Track(Nav.WalkingPath(self, viaPoint, pendingRequest.Token));
+            pendingTail = pendingRequest.Track(Nav.WalkingPath(viaPoint, target, pendingRequest.Token));
             if (pendingPath is not null && pendingTail is not null)
             {
                 pendingVia = viaPoint;
@@ -327,7 +338,7 @@ internal sealed class MovementExecutor
         {
             route.Abandon();
         }
-        if (pendingRequest.Track(Nav.Pathfind(self, target, pendingRequest.Token)) is not { } direct)
+        if (pendingRequest.Track(Nav.WalkingPath(self, target, pendingRequest.Token)) is not { } direct)
         {
             ClearPending();
             return false;
@@ -361,6 +372,7 @@ internal sealed class MovementExecutor
             return;
         }
 
+        TrackHandOff(self);
         var now = Environment.TickCount64;
         var remaining = lastMoveDestination is { } destination ? VectorMath.HorizontalDistance(self, destination) : 0f;
         jumps.Tick(self, Nav.IsFollowingPath(), remaining, now);
@@ -418,7 +430,27 @@ internal sealed class MovementExecutor
             HaltPathing();
             return;
         }
-        if (MatchState.PlayerPosition() is not { } self || Assemble(self, head.Result, tail?.Result) is not { } waypoints)
+        if (MatchState.PlayerPosition() is not { } self)
+        {
+            HaltPathing();
+            return;
+        }
+        if (tail is null && head.Result.Length == 0)
+        {
+            var leg = new HandOff(pendingRequested, pendingTarget, pendingStopRange, pendingPursue);
+            // MappingTheRealm may find no route either, and asking it ends the walk in progress, which still heads
+            // the right way. The leg waits for that walk to end; a new destination replaces it.
+            if (ownsMovement && handOff is null && Nav.IsFollowingPath())
+            {
+                RunLog.Debug($"no walking path to {pendingDestination:F0} -> asking MappingTheRealm once the walk in progress ends");
+                deferredHandOff = leg;
+                return;
+            }
+
+            StartHandOff(leg);
+            return;
+        }
+        if (Assemble(self, head.Result, tail?.Result) is not { } waypoints)
         {
             HaltPathing();
             return;
@@ -442,45 +474,109 @@ internal sealed class MovementExecutor
             jumps.TryShortcut(self, waypoints, obstacles, shortcutRejected, Environment.TickCount64);
         }
         followedEnd = waypoints[^1];
-        Nav.FollowWaypoints(waypoints);
-        ownsMovement = true;
+        handOff = null;
+        ownsMovement = Nav.MoveAlong([.. waypoints]);
+        if (!ownsMovement)
+        {
+            jumps.ClearShortcut();
+        }
     }
 
-    private List<Vector3>? Assemble(Vector3 self, List<Vector3> head, List<Vector3>? tail)
+    // Walking alone does not get everywhere: a spawn ledge has to be dropped off, a step jumped. With no walking path
+    // and no partial one to get closer with, MappingTheRealm plans the leg itself, jumps and drops included.
+    private void StartHandOff(in HandOff leg)
     {
-        if (head.Count == 0 || head.Any(point => !VectorMath.IsFinite(point))
+        RunLog.Debug($"no walking path to {leg.Target:F0} -> leaving the route to MappingTheRealm");
+        jumps.ClearShortcut();
+        followedEnd = leg.Target;
+        ownsMovement = Nav.MoveTo(leg.Target);
+        handOff = ownsMovement ? leg : null;
+    }
+
+    private void TrackHandOff(Vector3 self)
+    {
+        if (deferredHandOff is { } waiting && !Nav.IsFollowingPath())
+        {
+            deferredHandOff = null;
+            StartHandOff(waiting);
+        }
+        if (handOff is not { } leg)
+        {
+            return;
+        }
+        if (!ownsMovement)
+        {
+            handOff = null;
+            return;
+        }
+        if (Vector3.Distance(self, leg.Target) <= leg.StopRange)
+        {
+            handOff = null;
+            Nav.Stop();
+            return;
+        }
+        if (Nav.IsFollowingPath())
+        {
+            return;
+        }
+
+        handOff = null;
+        if (!Nav.FoundNoRoute)
+        {
+            return;
+        }
+
+        // Nothing was walked, so this is no snag to recover from. A fixed spot is left alone for a while;
+        // a pursued one moves, and the next re-path asks again.
+        ownsMovement = false;
+        if (!leg.Pursue)
+        {
+            unreachable.Remember(leg.Requested, self, Environment.TickCount64);
+        }
+        RunLog.Debug($"MappingTheRealm has no route to {leg.Target:F0} either");
+    }
+
+    private List<Vector3>? Assemble(Vector3 self, Vector3[] head, Vector3[]? tail)
+    {
+        if (head.Any(point => !VectorMath.IsFinite(point))
             || (tail is not null && tail.Any(point => !VectorMath.IsFinite(point))))
         {
             return null;
         }
-        if (tail is null || pendingVia is not { } via)
-        {
-            return head;
-        }
-
-        // The last point is the requested one whether the mesh reaches it or not; the one before is where the mesh ends.
-        if (Vector3.Distance(head[Math.Max(head.Count - 2, 0)], via) > ViaJoinSlackYalms || tail.Count == 0)
+        if (tail is not null && pendingVia is { } via
+            && (head.Length == 0 || tail.Length == 0 || Vector3.Distance(head[^1], via) > ViaJoinSlackYalms))
         {
             RunLog.Debug($"detour point {via:F0} is out of reach -> taking the direct route");
             route.Abandon();
             lastMoveAtMs = 0;
             return null;
         }
-
-        head.AddRange(tail);
-        if (RoutePlanner.IsDetourTooLong(self, pendingTarget, VectorMath.PathLength(self, head, head.Count - 1)))
+        var waypoints = new List<Vector3>(head.Length + (tail?.Length ?? 0) + 1);
+        // A path need not start where it was asked from; trimming and passed-point removal measure from there.
+        if (Vector3.Distance(pendingOrigin, head[0]) > PathStartSlackYalms)
         {
-            RunLog.Debug($"detour through {via:F0} runs too long -> taking the direct route");
+            waypoints.Add(pendingOrigin);
+        }
+        waypoints.AddRange(head);
+        if (tail is null)
+        {
+            return waypoints;
+        }
+
+        waypoints.AddRange(tail);
+        if (RoutePlanner.IsDetourTooLong(self, pendingTarget, VectorMath.PathLength(self, waypoints, waypoints.Count - 1)))
+        {
+            RunLog.Debug($"detour through {pendingVia:F0} runs too long -> taking the direct route");
             route.Abandon();
             lastMoveAtMs = 0;
             return null;
         }
-        return head;
+        return waypoints;
     }
 
     private bool Shape(List<Vector3> waypoints)
     {
-        var partial = PathTrim.TryDropOffMeshTail(waypoints, PartialPathSlackYalms);
+        var partial = PathTrim.EndsShort(waypoints, pendingTarget, PartialPathSlackYalms);
         if (partial)
         {
             var end = waypoints[^1];
@@ -593,7 +689,7 @@ internal sealed class MovementExecutor
         return true;
     }
 
-    // vnavmesh can stop a stuck path itself, which must not hide the snag from us.
+    // MappingTheRealm can end a stuck route itself, which must not hide the snag from us.
     private bool PathCutShort(Vector3 self)
         => ownsMovement
            && VectorMath.HorizontalDistance(self, followedEnd) > ApproachArrivalYalms
@@ -633,7 +729,7 @@ internal sealed class MovementExecutor
         {
             backOffSide = -backOffSide;
             var candidate = SnagTracker.BackOffPoint(self, facing, strikes, backOffSide);
-            if (Nav.NearestPointReachable(candidate, BackOffSnapExtentXZ, BackOffSnapExtentY) is { } snapped
+            if (Nav.NearestPoint(candidate, BackOffSnapExtentXZ, BackOffSnapExtentY) is { } snapped
                 && VectorMath.HorizontalDistance(snapped, self) >= MinBackOffYalms)
             {
                 return snapped;

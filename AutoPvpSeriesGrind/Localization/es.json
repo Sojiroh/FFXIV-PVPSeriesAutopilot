@@ -19,7 +19,7 @@
     "install": "Instalar",
     "enable": "Activar",
     "purpose": {
-      "vnavmesh": "Búsqueda de rutas y movimiento hacia el objetivo durante una partida.",
+      "mappingTheRealm": "Búsqueda de rutas y movimiento hacia el objetivo durante una partida.",
       "lifestream": "Opcional: solo para la acción de volver a la posada al alcanzar el objetivo; viaja a la posada y entra en tu habitación."
     }
   },
@@ -458,6 +458,9 @@
       "10": "Mejorado el Límite: ya no se lanza sobre NPC, las habilidades posteriores ya no se gastan en cuanto aparecen, un objetivo tras una pared cede el turno al siguiente, Guardia se valora según el job y se aprovecha todo el alcance de cada Límite",
       "11": "Mejorado Crystalline Conflict: el personaje espera al equipo en lugar de entrar y salir de una pelea que está perdiendo, se queda en el cristal mientras los enemigos mantienen la distancia, mantiene una posición estable a su alcance con los jobs a distancia y sigue disputando en la prórroga",
       "12": "Mejorado Frontline: los ataques que te siguen ya no rompen la formación, el personaje sigue montado mientras el equipo continúa avanzando y ya no vuelve a cruzar un efecto de área del que acaba de salir"
+    },
+    "r21600": {
+      "1": "El movimiento funciona ahora con MappingTheRealm, que sustituye al discontinuado vnavmesh. Instala MappingTheRealm desde la página de plugins; vnavmesh ya no hace falta"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ punto"
     },
     "title": "Cerebro de combate",
-    "navFallback": "vnavmesh sin conexión, usando el chat",
+    "navOffline": "MappingTheRealm sin conexión",
     "range": "~{0}y",
     "sprinting": "esprintando",
     "posture": {

@@ -19,7 +19,7 @@
     "install": "安装",
     "enable": "启用",
     "purpose": {
-      "vnavmesh": "比赛中的寻路与移动到目标点。",
+      "mappingTheRealm": "比赛中的寻路与移动到目标点。",
       "lifestream": "可选：仅用于达成目标后返回旅馆的动作；前往旅馆并进入房间。"
     }
   },
@@ -458,6 +458,9 @@
       "10": "改进极限技：不再对 NPC 释放，后续技能不再一出现就立刻用掉，目标在墙后时改选下一个，按职业分别判断 Guard，并用满每个极限技的完整射程",
       "11": "改进 Crystalline Conflict：角色会等待队伍，而不是在打不过的战斗中反复进出；敌人保持距离时留在水晶上；远程职业在射程内保持稳定站位；加时赛中继续争夺",
       "12": "改进纷争前线：跟随你的攻击不再使你脱离阵型，队伍继续骑行时角色保持骑乘，也不再走回刚刚离开的地面效果范围"
+    },
+    "r21600": {
+      "1": "移动现在改由 MappingTheRealm 实现，它取代了已停止维护的 vnavmesh。请在插件页面安装 MappingTheRealm；不再需要 vnavmesh"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ 据点"
     },
     "title": "战斗大脑",
-    "navFallback": "vnavmesh 离线，改用聊天指令",
+    "navOffline": "MappingTheRealm 离线",
     "range": "~{0}y",
     "sprinting": "冲刺中",
     "posture": {

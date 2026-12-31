@@ -57,39 +57,31 @@ public sealed class NavigationTests
     }
 
     [Fact]
-    public void APathEndingShortOfTheTargetStopsAtTheMeshEdge()
+    public void APathEndingShortOfTheTargetIsPartial()
     {
         var start = Vector3.Zero;
         var meshEdge = new Vector3(10f, 0f, 0f);
-        var waypoints = new List<Vector3> { start, meshEdge, new(30f, 0f, 0f) };
-        Assert.True(PathTrim.TryDropOffMeshTail(waypoints, 3f));
+        var waypoints = new List<Vector3> { start, meshEdge };
+        Assert.True(PathTrim.EndsShort(waypoints, new(30f, 0f, 0f), 3f));
         Assert.Equal(new[] { start, meshEdge }, waypoints);
     }
 
     [Fact]
-    public void AFullPathKeepsItsTarget()
+    public void AFullPathWithALongLastLegIsNotPartial()
     {
         var start = Vector3.Zero;
         var target = new Vector3(30f, 0f, 0f);
-        var waypoints = new List<Vector3> { start, target, target };
-        Assert.False(PathTrim.TryDropOffMeshTail(waypoints, 3f));
-        Assert.Equal(new[] { start, target, target }, waypoints);
+        var waypoints = new List<Vector3> { start, target };
+        Assert.False(PathTrim.EndsShort(waypoints, target, 3f));
+        Assert.Equal(new[] { start, target }, waypoints);
     }
 
     [Fact]
-    public void ADropBelowTheMeshEndIsKept()
+    public void ATargetBelowThePathEndIsStillWalkedTo()
     {
-        var waypoints = new List<Vector3> { new(0f, 6f, 0f), new(5f, 6f, 0f), new(14f, 0f, 0f) };
-        Assert.False(PathTrim.TryDropOffMeshTail(waypoints, 3f));
+        var waypoints = new List<Vector3> { new(0f, 6f, 0f), new(5f, 6f, 0f) };
+        Assert.False(PathTrim.EndsShort(waypoints, new(14f, 0f, 0f), 3f));
         Assert.Equal(new Vector3[] { new(0f, 6f, 0f), new(5f, 6f, 0f), new(14f, 0f, 0f) }, waypoints);
-    }
-
-    [Fact]
-    public void ASinglePointPathIsNotPartial()
-    {
-        var waypoints = new List<Vector3> { new(30f, 0f, 0f) };
-        Assert.False(PathTrim.TryDropOffMeshTail(waypoints, 3f));
-        Assert.Single(waypoints);
     }
 
     [Fact]

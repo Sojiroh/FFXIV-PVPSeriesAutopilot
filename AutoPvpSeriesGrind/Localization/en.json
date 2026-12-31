@@ -19,7 +19,7 @@
     "install": "Install",
     "enable": "Enable",
     "purpose": {
-      "vnavmesh": "Pathfinding and movement to the objective during a match.",
+      "mappingTheRealm": "Pathfinding and movement to the objective during a match.",
       "lifestream": "Optional: only for the return-to-the-inn action when the goal is reached; travels to the inn and enters your room."
     }
   },
@@ -458,6 +458,9 @@
       "10": "Improved the Limit Break: it no longer goes to NPCs, follow-up skills are no longer spent the moment they appear, a target behind a wall gives way to the next one, Guard is judged per job, and the full range of each Limit Break is used",
       "11": "Improved Crystalline Conflict: the character waits for the team instead of walking in and out of a fight it is losing, stays on the crystal while enemies keep their distance, holds a steady spot within range on ranged jobs, and keeps contesting in overtime",
       "12": "Improved Frontline: attacks that follow you no longer break formation, the character stays mounted while the team rides on, and no longer walks back through a ground effect it just left"
+    },
+    "r21600": {
+      "1": "Movement now runs on MappingTheRealm, which replaces the discontinued vnavmesh. Install MappingTheRealm from the Plugins page; vnavmesh is no longer needed"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ point"
     },
     "title": "Combat brain",
-    "navFallback": "vnavmesh offline, chat fallback",
+    "navOffline": "MappingTheRealm offline",
     "range": "~{0}y",
     "sprinting": "sprinting",
     "posture": {

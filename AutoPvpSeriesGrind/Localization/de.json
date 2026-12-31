@@ -19,7 +19,7 @@
     "install": "Installieren",
     "enable": "Aktivieren",
     "purpose": {
-      "vnavmesh": "Wegfindung und Bewegung zum Ziel während eines Matches.",
+      "mappingTheRealm": "Wegfindung und Bewegung zum Ziel während eines Matches.",
       "lifestream": "Optional: nur für die Rückkehr zum Gasthaus nach Erreichen des Ziels; reist zum Gasthaus und betritt dein Zimmer."
     }
   },
@@ -458,6 +458,9 @@
       "10": "Verbesserter Limitrausch: Er trifft keine NPCs mehr, Folgeaktionen werden nicht mehr sofort bei ihrem Erscheinen verbraucht, ein Ziel hinter einer Wand macht dem nächsten Platz, Guard wird je nach Job beurteilt, und die volle Reichweite jedes Limitrauschs wird genutzt",
       "11": "Crystalline Conflict verbessert: Die Figur wartet auf das Team, statt in einen verlorenen Kampf hinein- und wieder hinauszulaufen, bleibt auf dem Kristall, solange die Gegner Abstand halten, hält mit Fernkampf-Jobs eine feste Position in Reichweite und kämpft in der Verlängerung weiter um den Kristall",
       "12": "Frontline verbessert: Angriffe, die dir folgen, brechen die Formation nicht mehr auf, die Figur bleibt auf dem Reittier, während das Team weiterreitet, und läuft nicht mehr durch einen Bodeneffekt zurück, den sie gerade verlassen hat"
+    },
+    "r21600": {
+      "1": "Die Bewegung läuft jetzt über MappingTheRealm, das das eingestellte vnavmesh ersetzt. Installiere MappingTheRealm über die Plugins-Seite; vnavmesh wird nicht mehr benötigt"
     }
   },
   "about": {
@@ -808,7 +811,7 @@
       "point": "◆ Punkt"
     },
     "title": "Kampf-Brain",
-    "navFallback": "vnavmesh offline, Chat-Fallback",
+    "navOffline": "MappingTheRealm offline",
     "range": "~{0}y",
     "sprinting": "Sprint",
     "posture": {

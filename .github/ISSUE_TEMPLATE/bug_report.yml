@@ -72,7 +72,7 @@ body:
       options:
         - Queue (didn't queue / wrong content)
         - Match entry (didn't detect the match / portraits)
-        - Movement (vnavmesh issue, stuck, didn't reach the objective or the team)
+        - Movement (MappingTheRealm issue, stuck, didn't reach the objective or the team)
         - Combat (built-in rotation didn't press skills, Guard or Purify)
         - Frontline (mount / dismount, lost the team, respawn handling)
         - Limit Break (didn't fire / wrong action)

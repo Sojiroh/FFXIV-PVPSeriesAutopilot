@@ -8,11 +8,11 @@ internal static class ExternalPlugins
     public static readonly IReadOnlyDictionary<ExternalPlugin, ExternalPluginInfo> Catalog
         = new Dictionary<ExternalPlugin, ExternalPluginInfo>
     {
-        [ExternalPlugin.Vnavmesh] = new(
-            InternalName: "vnavmesh",
-            DisplayName: "vnavmesh",
-            RepoUrl: "https://puni.sh/api/repository/veyn",
-            Purpose: L.Plugins.PurposeVnavmesh,
+        [ExternalPlugin.MappingTheRealm] = new(
+            InternalName: "MappingTheRealm",
+            DisplayName: "MappingTheRealm",
+            RepoUrl: "https://love.puni.sh/ment.json",
+            Purpose: L.Plugins.PurposeMappingTheRealm,
             Required: true),
         [ExternalPlugin.Lifestream] = new(
             InternalName: "Lifestream",

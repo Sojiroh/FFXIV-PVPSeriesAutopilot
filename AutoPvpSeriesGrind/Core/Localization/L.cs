@@ -330,7 +330,7 @@ internal static class L
         public static readonly LocString Install = new("plugins.install", "Install");
         public static readonly LocString Enable = new("plugins.enable", "Enable");
 
-        public static readonly LocString PurposeVnavmesh = new("plugins.purpose.vnavmesh", "Pathfinding and movement to the objective during a match.");
+        public static readonly LocString PurposeMappingTheRealm = new("plugins.purpose.mappingTheRealm", "Pathfinding and movement to the objective during a match.");
         public static readonly LocString PurposeLifestream = new("plugins.purpose.lifestream", "Optional: only for the return-to-the-inn action when the goal is reached; travels to the inn and enters your room.");
     }
 
@@ -381,6 +381,11 @@ internal static class L
         public static readonly LocString Latest = new("changelog.latest", "Latest");
         public static readonly LocString New = new("changelog.new", "New");
         public static readonly LocPlural Changes = new("changelog.changes", "{0} change", "{0} changes");
+
+        public static readonly LocString[] Release21600 =
+        [
+            new("changelog.r21600.1", "Movement now runs on MappingTheRealm, which replaces the discontinued vnavmesh. Install MappingTheRealm from the Plugins page; vnavmesh is no longer needed"),
+        ];
 
         public static readonly LocString[] Release21500 =
         [
@@ -864,7 +869,7 @@ internal static class L
         public static readonly LocString LegendAlly = new("brain.legend.ally", "● ally");
         public static readonly LocString LegendPoint = new("brain.legend.point", "◆ point");
         public static readonly LocString Title = new("brain.title", "Combat brain");
-        public static readonly LocString NavFallback = new("brain.navFallback", "vnavmesh offline, chat fallback");
+        public static readonly LocString NavOffline = new("brain.navOffline", "MappingTheRealm offline");
         public static readonly LocString Range = new("brain.range", "~{0}y");
         public static readonly LocString Sprinting = new("brain.sprinting", "sprinting");
         public static readonly LocString PostureIdle = new("brain.posture.idle", "Idle");

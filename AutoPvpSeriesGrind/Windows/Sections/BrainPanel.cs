@@ -268,7 +268,7 @@ internal static class BrainPanel
         var rightX = x + width;
         if (!NavIpc.Instance.IsAvailable)
         {
-            rightX = DrawChip(dl, rightX, y, leftLimit, Loc.T(L.Brain.NavFallback), Styling.AccentRose, FontAwesomeIcon.ExclamationTriangle, metrics.Chip);
+            rightX = DrawChip(dl, rightX, y, leftLimit, Loc.T(L.Brain.NavOffline), Styling.AccentRose, FontAwesomeIcon.ExclamationTriangle, metrics.Chip);
         }
 
         var strategy = cfg.MatchType is MatchType.Frontline or MatchType.RivalWings ? cfg.FrontlineStrategy : cfg.Strategy;

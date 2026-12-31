@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 namespace AutoPvpSeriesGrind.Core.Tasks;
 
 // A detour may start two tasks. Both belong to the same cancellation lifetime,
-// including when one submission fails or an older provider ignores cancellation.
+// including when one submission fails or the provider ignores cancellation.
 internal sealed class NavigationRequest : IDisposable
 {
     private readonly CancellationTokenSource cancellation = new();

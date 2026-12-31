@@ -6,17 +6,22 @@ internal static class PathTrim
 {
     private const float DropHeightYalms = 1.5f;
 
-    // vnavmesh always appends the requested target, so on a partial path the last leg leaves the mesh.
-    public static bool TryDropOffMeshTail(List<Vector3> waypoints, float slackYalms)
+    // True when a non-empty path stops short of its target. A target below the path's end is walked to anyway:
+    // dropping off the edge is the only way out of a spawn pen.
+    public static bool EndsShort(List<Vector3> waypoints, Vector3 target, float slackYalms)
     {
-        // A target below the mesh end is kept: dropping off the edge is the only way out of a spawn pen.
-        if (waypoints.Count < 2 || Vector3.Distance(waypoints[^2], waypoints[^1]) <= slackYalms
-            || waypoints[^2].Y - waypoints[^1].Y > DropHeightYalms)
+        var end = waypoints[^1];
+        if (Vector3.Distance(end, target) <= slackYalms)
         {
             return false;
         }
 
-        waypoints.RemoveAt(waypoints.Count - 1);
+        if (end.Y - target.Y > DropHeightYalms)
+        {
+            waypoints.Add(target);
+            return false;
+        }
+
         return true;
     }
 
