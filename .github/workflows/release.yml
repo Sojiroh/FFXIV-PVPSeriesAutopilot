@@ -298,7 +298,7 @@ jobs:
               }
 
               Write-Warning "Push attempt $attempt failed; rebasing on origin/main before retry."
-              git pull --rebase origin main
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin main
               if ($LASTEXITCODE -ne 0) {
                 throw 'Failed to rebase custom repository before retry.'
               }
